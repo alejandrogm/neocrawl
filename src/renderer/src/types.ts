@@ -1,0 +1,140 @@
+export interface CrawlRow {
+  address: string
+  contentType: string
+  statusCode: number
+  status: string
+  indexability: 'Indexable' | 'Non-Indexable'
+  indexabilityStatus: string
+  title: string
+  titleLength: number
+  metaDescription: string
+  metaDescriptionLength: number
+  metaKeywords: string
+  h1: string
+  h1Length: number
+  h2_1: string
+  h2_2: string
+  metaRobots: string
+  xRobotsTag: string
+  canonical: string
+  wordCount: number
+  size: number
+  responseTime: number
+  redirectUrl: string
+  redirectType: string
+  inlinks: number
+  outlinks: number
+  uniqueInlinks: number
+  uniqueOutlinks: number
+  crawlDepth: number
+  internal: boolean
+  alt: string
+}
+
+export interface Link {
+  from: string
+  to: string
+  anchor: string
+  alt: string
+  rel: string
+  type: 'ahref' | 'img' | 'css' | 'js' | 'canonical' | 'hreflang'
+}
+
+export interface CrawlConfig {
+  startUrl: string
+  concurrency: number
+  timeout: number
+  userAgent: string
+  maxUrls: number
+  maxDepth: number | null
+  respectRobots: boolean
+  respectNofollow: boolean
+  crawlSubdomains: boolean
+  followInternalNofollow: boolean
+  followExternalNofollow: boolean
+  checkImages: boolean
+  checkCss: boolean
+  checkJs: boolean
+}
+
+export interface Settings {
+  concurrency: number
+  timeout: number
+  userAgent: string
+  maxUrls: number
+  maxDepth: number | null
+  respectRobots: boolean
+  respectNofollow: boolean
+  crawlSubdomains: boolean
+  followInternalNofollow: boolean
+  followExternalNofollow: boolean
+  checkImages: boolean
+  checkCss: boolean
+  checkJs: boolean
+  theme: 'light' | 'dark' | 'system'
+}
+
+export interface CrawlProgress {
+  crawled: number
+  queued: number
+  total: number
+  rate: number
+}
+
+export interface CrawlResult {
+  crawled: number
+  durationMs: number
+}
+
+export interface CrawlSnapshot {
+  rows: CrawlRow[]
+  links: Link[]
+  config: CrawlConfig
+}
+
+export type TabId =
+  | 'internal'
+  | 'external'
+  | 'response-codes'
+  | 'page-titles'
+  | 'meta-description'
+  | 'h1'
+  | 'h2'
+  | 'images'
+  | 'canonicals'
+  | 'directives'
+  | 'depth'
+
+export type FilterId =
+  | 'all'
+  | 'html'
+  | 'javascript'
+  | 'css'
+  | 'images'
+  | 'pdf'
+  | 'other'
+  | 'no-response'
+  | 'success'
+  | 'redirection'
+  | 'client-error'
+  | 'server-error'
+  | 'blocked-robots'
+  | 'missing'
+  | 'duplicate'
+  | 'over-60'
+  | 'below-30'
+  | 'multiple'
+  | 'over-155'
+  | 'below-70'
+  | 'over-70'
+  | 'over-100kb'
+  | 'missing-alt'
+  | 'alt-over-100'
+  | 'contains-canonical'
+  | 'self-referencing'
+  | 'canonicalised'
+  | 'index'
+  | 'noindex'
+  | 'follow'
+  | 'nofollow'
+  | 'nofollow-links'

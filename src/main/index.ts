@@ -1,0 +1,132 @@
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { join } from 'path'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import Store from 'electron-store'
+
+declare const __BUILD_ID__: string
+
+app.setName('neocrawl')
+
+type ThemePref = 'light' | 'dark' | 'system'
+
+interface Settings {
+  concurrency: number
+  timeout: number
+  userAgent: string
+  maxUrls: number
+  maxDepth: number | null
+  respectRobots: boolean
+  respectNofollow: boolean
+  crawlSubdomains: boolean
+  followInternalNofollow: boolean
+  followExternalNofollow: boolean
+  checkImages: boolean
+  checkCss: boolean
+  checkJs: boolean
+  theme: ThemePref
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  concurrency: 5,
+  timeout: 20,
+  userAgent: 'neocrawl/0.1 (+https://github.com/) Mozilla/5.0 compatible',
+  maxUrls: 10_000,
+  maxDepth: null,
+  respectRobots: true,
+  respectNofollow: true,
+  crawlSubdomains: false,
+  followInternalNofollow: false,
+  followExternalNofollow: false,
+  checkImages: true,
+  checkCss: true,
+  checkJs: true,
+  theme: 'system'
+}
+
+const store = new Store<{ settings: Settings }>({
+  defaults: { settings: DEFAULT_SETTINGS }
+})
+
+let mainWindow: BrowserWindow | null = null
+
+// Only hand web/mail URLs to the OS. Renderer-influenced links must never
+// reach shell.openExternal with a file://, custom-scheme, or other URL that
+// could trigger an unexpected OS handler.
+const SAFE_EXTERNAL_SCHEMES = new Set(['http:', 'https:', 'mailto:'])
+function openExternalSafe(url: string): void {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    console.warn('openExternal: not a parseable URL, dropped:', url)
+    return
+  }
+  if (!SAFE_EXTERNAL_SCHEMES.has(parsed.protocol)) {
+    console.warn('blocked openExternal for disallowed scheme:', url)
+    return
+  }
+  shell.openExternal(url).catch((e) => console.error('openExternal failed for', url, e))
+}
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1100,
+    minHeight: 700,
+    show: false,
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 14, y: 18 },
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+
+  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    openExternalSafe(url)
+    return { action: 'deny' }
+  })
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+function setupIPC(): void {
+  ipcMain.handle('neocrawl:get-settings', () => store.get('settings'))
+  ipcMain.handle('neocrawl:set-settings', (_event, s: Settings) => {
+    store.set('settings', s)
+  })
+}
+
+app.whenReady().then(() => {
+  console.log(`[neocrawl] main build ${__BUILD_ID__}`)
+  electronApp.setAppUserModelId('app.neocrawl')
+  app.on('browser-window-created', (_, window) => {
+    optimizer.watchWindowShortcuts(window)
+  })
+
+  setupIPC()
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    else {
+      mainWindow?.show()
+      mainWindow?.focus()
+    }
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
