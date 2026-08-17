@@ -2,6 +2,8 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
+import { Crawler } from './crawler'
+import type { CrawlConfig } from './crawler/types'
 
 declare const __BUILD_ID__: string
 
@@ -48,6 +50,11 @@ const store = new Store<{ settings: Settings }>({
 })
 
 let mainWindow: BrowserWindow | null = null
+const crawler = new Crawler()
+
+function send(channel: 'neocrawl:rows' | 'neocrawl:progress' | 'neocrawl:done', payload: unknown): void {
+  mainWindow?.webContents.send(channel, payload)
+}
 
 // Only hand web/mail URLs to the OS. Renderer-influenced links must never
 // reach shell.openExternal with a file://, custom-scheme, or other URL that
@@ -102,6 +109,22 @@ function createWindow(): void {
 }
 
 function setupIPC(): void {
+  ipcMain.handle('neocrawl:start', (_event, config: CrawlConfig) => {
+    crawler.start(config, {
+      onRows: (rows) => send('neocrawl:rows', rows),
+      onProgress: (p) => send('neocrawl:progress', p),
+      onDone: (r) => send('neocrawl:done', r)
+    })
+  })
+  ipcMain.handle('neocrawl:pause', () => crawler.pause())
+  ipcMain.handle('neocrawl:resume', () => crawler.resume())
+  ipcMain.handle('neocrawl:stop', () => crawler.stop())
+  ipcMain.handle('neocrawl:clear', () => crawler.clear())
+  ipcMain.handle('neocrawl:get-rows', () => crawler.getRows())
+  ipcMain.handle('neocrawl:get-links', (_event, url: string) => crawler.getLinks(url))
+  ipcMain.handle('neocrawl:export-csv', () => null)
+  ipcMain.handle('neocrawl:save-crawl', () => null)
+  ipcMain.handle('neocrawl:open-crawl', () => null)
   ipcMain.handle('neocrawl:get-settings', () => store.get('settings'))
   ipcMain.handle('neocrawl:set-settings', (_event, s: Settings) => {
     store.set('settings', s)
