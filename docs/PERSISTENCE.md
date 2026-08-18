@@ -69,11 +69,13 @@ A crawl opens a database at:
 - **Crawl library** — the directory listing *is* the library. Name, host, date and URL
   count come from `meta`.
 
-## Legacy JSON
+## Legacy JSON — dropped
 
-Files saved by the pre-SQLite build still open. Sniff the first bytes: `SQLite format 3`
-is a database, `{` is legacy JSON — parse it with the existing `parseSnapshot` and
-import into a new database. The JSON **write** path is deleted; only the reader stays.
+The pre-SQLite JSON format is **gone**, reader and writer both. No crawl worth keeping
+was ever saved in it, so an import shim would be dead code carried forever to migrate
+nothing. `parseSnapshot` and its Zod row schema go with it; `parseSettings` stays
+(settings are still JSON in electron-store). Opening an old `.neocrawl` JSON file
+reports that the format is no longer supported.
 
 ## Deliberately not done
 
