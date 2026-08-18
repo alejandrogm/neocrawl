@@ -1,10 +1,11 @@
 # Design
 
-den's design system, verbatim. Tokens and primitives are already seeded in
-`src/renderer/src/styles/main.css`. The full den stylesheet (4,300 lines) is in
-`docs/reference/den-main.css` — **grep it before inventing any new component style**.
+The design system originates in [den](https://github.com/jalonsogo/den) (MIT) and is
+now carried entirely by `src/renderer/src/styles/main.css` — that file plus this
+document are the whole system. **Read main.css before inventing any new component
+style**; nearly everything is already there.
 
-## Principles (as observed in den)
+## Principles
 
 - **Dense, native, quiet.** 13px base font, 12–12.5px in chrome, 5–6px vertical padding
   in rows. Nothing is decorative.
@@ -45,10 +46,10 @@ Light (`:root`) / dark (`[data-theme="dark"]`, GitHub-dark palette):
 
 Theme is applied **before first paint** in `main.tsx` from `localStorage`
 (`neocrawl:themePref` = `light` \| `dark` \| `system`) by setting
-`document.documentElement.dataset.theme`. No flash. See den's `main.tsx`.
+`document.documentElement.dataset.theme`. No flash.
 
-Accent themes (den's `lib/themes.ts`, copied to `docs/reference/den-themes.ts`) are
-**out of scope for v1** — light/dark only.
+Per-accent colour themes (a palette per accent, retinting every surface) are **out of
+scope** — light and dark only.
 
 ## Layout
 

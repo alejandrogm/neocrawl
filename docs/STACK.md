@@ -1,7 +1,8 @@
 # Stack
 
-Copied from [den](https://github.com/jalonsogo/den) — same shape, same versions, same
-conventions. Reference copies of den's real files live in `docs/reference/`.
+Modelled on [den](https://github.com/jalonsogo/den) (MIT) — same shape, same versions,
+same conventions. Everything worth carrying over is captured here and in
+[DESIGN.md](DESIGN.md); there is no vendored copy of den in this repo.
 
 ## Shape
 
