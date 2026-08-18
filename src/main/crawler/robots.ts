@@ -19,7 +19,8 @@ export class RobotsCache {
 
   constructor(
     private userAgent: string,
-    private timeout: number
+    private timeout: number,
+    private onError?: (message: string) => void
   ) {}
 
   private load(origin: string): Promise<CacheEntry> {
@@ -39,14 +40,22 @@ export class RobotsCache {
         timeout: this.timeout,
         method: 'GET'
       })
+      // 404 / empty body: no robots.txt, allow-all. Network and 5xx mean we
+      // couldn't check, so allow-all but tell the UI instead of failing closed.
+      if (res.statusCode === 0 || res.statusCode >= 500) {
+        const reason = res.statusText || (res.statusCode ? String(res.statusCode) : 'Network Error')
+        this.onError?.(`Could not fetch robots.txt for ${origin} (${reason}). Treating as allow-all.`)
+        return allowAll
+      }
       if (res.statusCode < 200 || res.statusCode >= 300 || !res.body) return allowAll
       const parser = parseRobots(robotsUrl, res.body.toString('utf8'))
       return {
         isAllowed: (url) => parser.isAllowed(url, this.userAgent) !== false,
         crawlDelay: parser.getCrawlDelay(this.userAgent) ?? 0
       }
-    } catch {
-      // Unreachable robots.txt is treated as allow-all — same as a 404.
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'Network Error'
+      this.onError?.(`Could not fetch robots.txt for ${origin} (${reason}). Treating as allow-all.`)
       return allowAll
     }
   }

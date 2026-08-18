@@ -2,7 +2,6 @@ import { useStore } from '../store'
 
 export function CrawlStats() {
   const progress = useStore((s) => s.progress)
-  const error = useStore((s) => s.error)
   const { crawled, queued, total, rate } = progress
   const pct = total > 0 ? Math.min(100, (crawled / total) * 100) : 0
 
@@ -24,11 +23,6 @@ export function CrawlStats() {
         <span className="crawl-stat">
           <b>{rate.toFixed(1)}</b> /s
         </span>
-        {error ? (
-          <span className="crawl-stat">
-            <b>{error}</b>
-          </span>
-        ) : null}
       </div>
     </>
   )

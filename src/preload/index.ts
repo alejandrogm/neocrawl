@@ -29,6 +29,11 @@ const api = {
     ipcRenderer.on('neocrawl:done', handler)
     return () => ipcRenderer.removeListener('neocrawl:done', handler)
   },
+  onError: (cb: (message: string) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, message: string) => cb(message)
+    ipcRenderer.on('neocrawl:error', handler)
+    return () => ipcRenderer.removeListener('neocrawl:error', handler)
+  },
   onMenu: (cb: (command: string) => void) => {
     const handler = (_: Electron.IpcRendererEvent, command: string) => cb(command)
     ipcRenderer.on('neocrawl:menu', handler)

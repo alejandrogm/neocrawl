@@ -6,6 +6,11 @@ let exporting = false
 let saving = false
 let opening = false
 
+function showError(err: unknown, fallback: string): void {
+  const msg = err instanceof Error && err.message ? err.message : fallback
+  useStore.getState().setError(msg)
+}
+
 export async function startCrawl(): Promise<void> {
   const { url, status, settings, setError, resetCrawl, setStatus } = useStore.getState()
   if (status === 'running' || status === 'paused' || !url.trim()) return
@@ -16,31 +21,47 @@ export async function startCrawl(): Promise<void> {
     await window.neocrawl.start(toCrawlConfig(url.trim(), settings))
   } catch (err) {
     setStatus('idle')
-    setError(err instanceof Error ? err.message : String(err))
+    showError(err, 'Could not start crawl')
   }
 }
 
 export async function pauseCrawl(): Promise<void> {
-  await window.neocrawl.pause()
-  useStore.getState().setStatus('paused')
+  try {
+    await window.neocrawl.pause()
+    useStore.getState().setStatus('paused')
+  } catch (err) {
+    showError(err, 'Could not pause crawl')
+  }
 }
 
 export async function resumeCrawl(): Promise<void> {
-  await window.neocrawl.resume()
-  useStore.getState().setStatus('running')
+  try {
+    await window.neocrawl.resume()
+    useStore.getState().setStatus('running')
+  } catch (err) {
+    showError(err, 'Could not resume crawl')
+  }
 }
 
 export async function stopCrawl(): Promise<void> {
   const { status } = useStore.getState()
   if (status !== 'running' && status !== 'paused') return
-  await window.neocrawl.stop()
+  try {
+    await window.neocrawl.stop()
+  } catch (err) {
+    showError(err, 'Could not stop crawl')
+  }
 }
 
 export async function clearCrawl(): Promise<void> {
-  await window.neocrawl.clear()
-  const { resetCrawl, setStatus } = useStore.getState()
-  resetCrawl()
-  setStatus('idle')
+  try {
+    await window.neocrawl.clear()
+    const { resetCrawl, setStatus } = useStore.getState()
+    resetCrawl()
+    setStatus('idle')
+  } catch (err) {
+    showError(err, 'Could not clear crawl')
+  }
 }
 
 export function focusSearch(): void {
@@ -71,7 +92,7 @@ export async function exportCurrentView(): Promise<void> {
       TABS[tab].columns.map((c) => c.key)
     )
   } catch (err) {
-    setError(err instanceof Error ? err.message : String(err))
+    showError(err, 'Could not export CSV')
   } finally {
     exporting = false
   }
@@ -80,12 +101,11 @@ export async function exportCurrentView(): Promise<void> {
 export async function saveCrawl(): Promise<void> {
   if (saving) return
   saving = true
-  const { setError } = useStore.getState()
-  setError(null)
+  useStore.getState().setError(null)
   try {
     await window.neocrawl.saveCrawl()
   } catch (err) {
-    setError(err instanceof Error ? err.message : String(err))
+    showError(err, 'Could not save crawl')
   } finally {
     saving = false
   }
@@ -110,7 +130,7 @@ export async function openCrawl(): Promise<void> {
       rate: 0
     })
   } catch (err) {
-    setError(err instanceof Error ? err.message : String(err))
+    showError(err, 'Could not open crawl')
   } finally {
     opening = false
   }

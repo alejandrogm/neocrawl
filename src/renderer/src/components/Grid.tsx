@@ -39,6 +39,7 @@ export function Grid() {
   const sortDir = useStore((s) => s.sortDir)
   const selectedUrl = useStore((s) => s.selectedUrl)
   const status = useStore((s) => s.status)
+  const error = useStore((s) => s.error)
   const setSort = useStore((s) => s.setSort)
   const setSelectedUrl = useStore((s) => s.setSelectedUrl)
   const setSearch = useStore((s) => s.setSearch)
@@ -61,7 +62,13 @@ export function Grid() {
   const empty = visible.length === 0
 
   let emptyCopy = 'Enter a URL and press Start to crawl'
-  if (rows.length === 0 && status === 'running') emptyCopy = 'Crawling…'
+  let emptyKind: 'empty' | 'err' = 'empty'
+  if (error && rows.length === 0) {
+    emptyCopy = error
+    emptyKind = 'err'
+  } else if (rows.length === 0 && status === 'running') emptyCopy = 'Crawling…'
+  else if (rows.length === 0 && status === 'paused') emptyCopy = 'Paused'
+  else if (rows.length === 0 && status === 'done') emptyCopy = 'No URLs crawled'
   else if (rows.length > 0) emptyCopy = 'No URLs match this view'
 
   return (
@@ -84,7 +91,7 @@ export function Grid() {
         </button>
       </div>
       {empty ? (
-        <div className="empty">{emptyCopy}</div>
+        <div className={emptyKind === 'err' ? 'empty err' : 'empty'}>{emptyCopy}</div>
       ) : (
         <div className="grid-wrap">
           <table className="grid">

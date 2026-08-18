@@ -52,7 +52,19 @@ function formatField(row: CrawlRow, key: keyof CrawlRow): string {
   return String(v)
 }
 
-function LinksTable({ links, dir }: { links: Link[]; dir: 'in' | 'out' }) {
+function LinksTable({
+  links,
+  dir,
+  loading,
+  error
+}: {
+  links: Link[]
+  dir: 'in' | 'out'
+  loading: boolean
+  error: string | null
+}) {
+  if (loading) return <div className="empty">Loading…</div>
+  if (error) return <div className="empty err">{error}</div>
   if (links.length === 0) {
     return <div className="empty">{dir === 'in' ? 'No inlinks' : 'No outlinks'}</div>
   }
@@ -98,18 +110,33 @@ export function DetailDock() {
     inlinks: [],
     outlinks: []
   })
+  const [linksLoading, setLinksLoading] = useState(false)
+  const [linksError, setLinksError] = useState<string | null>(null)
   const drag = useRef<{ y: number; h: number } | null>(null)
 
   useEffect(() => {
     if (!selectedUrl) {
       setLinks({ inlinks: [], outlinks: [] })
+      setLinksError(null)
+      setLinksLoading(false)
       setTab('details')
       return
     }
     let cancelled = false
-    void window.neocrawl.getLinks(selectedUrl).then((next) => {
-      if (!cancelled) setLinks(next)
-    })
+    setLinksLoading(true)
+    setLinksError(null)
+    void window.neocrawl
+      .getLinks(selectedUrl)
+      .then((next) => {
+        if (cancelled) return
+        setLinks(next)
+        setLinksLoading(false)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLinksError(err instanceof Error ? err.message : 'Could not load links')
+        setLinksLoading(false)
+      })
     return () => {
       cancelled = true
     }
@@ -175,14 +202,14 @@ export function DetailDock() {
       </div>
       <div className={`tab-panel${tab === 'inlinks' ? ' active' : ''}`}>
         {row ? (
-          <LinksTable links={links.inlinks} dir="in" />
+          <LinksTable links={links.inlinks} dir="in" loading={linksLoading} error={linksError} />
         ) : (
           <div className="empty">Select a URL</div>
         )}
       </div>
       <div className={`tab-panel${tab === 'outlinks' ? ' active' : ''}`}>
         {row ? (
-          <LinksTable links={links.outlinks} dir="out" />
+          <LinksTable links={links.outlinks} dir="out" loading={linksLoading} error={linksError} />
         ) : (
           <div className="empty">Select a URL</div>
         )}

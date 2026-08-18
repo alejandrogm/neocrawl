@@ -25,11 +25,9 @@
   --sb-hover:    rgba(0,0,0,0.05);
   --sb-active:   rgba(0,0,0,0.07);
   --sb-active-fg:#09090b;
-  --spinner-track: rgba(0,0,0,0.15);
-  /* Width of the terminal's right-hand icon rail. A layout constant, not a
-     colour, so it lives outside the light/dark override below — the sandbox
-     header's trailing icon button uses it to sit on the rail's icon axis. */
-  --rail-w:      46px;
+  --overlay:     rgba(0,0,0,0.3);
+  --shadow:      rgba(0,0,0,0.18);
+  --shadow-sm:   rgba(0,0,0,0.2);
 }
 
 [data-theme="dark"] {
@@ -57,7 +55,9 @@
   --sb-hover:    #21262D;
   --sb-active:   #21262D;  /* selected row */
   --sb-active-fg:#E6EDF3;
-  --spinner-track: rgba(255,255,255,0.18);
+  --overlay:     rgba(0,0,0,0.45);
+  --shadow:      rgba(0,0,0,0.4);
+  --shadow-sm:   rgba(0,0,0,0.3);
 }
 
 html, body, #root {
@@ -98,12 +98,6 @@ html, body, #root {
   background: var(--bg);
   position: relative;
 }
-
-/* ── Detail ── */
-.detail { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-
-.detail-header {
-  height: 45px;
 
 /* ── Tabs ── */
 .tabs {
@@ -146,14 +140,14 @@ html, body, #root {
 }
 .btn-default { background: var(--bg); color: var(--t1); border: 1px solid var(--border); }
 .btn-default:hover { background: var(--bg-subtle); }
-.btn-primary { background: var(--primary); color: var(--prim-fg, white); }
+.btn-primary { background: var(--primary); color: var(--prim-fg); }
 .btn-primary:hover { opacity: 0.88; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn:disabled:hover { opacity: 0.45; }
 .btn-ghost { background: transparent; color: var(--t2); }
 .btn-ghost:hover { background: var(--bg-subtle); color: var(--t1); }
 .btn-destructive { background: transparent; color: var(--destruct); }
-.btn-destructive:hover { background: rgba(239,68,68,0.06); }
+.btn-destructive:hover { background: color-mix(in srgb, var(--destruct) 6%, transparent); }
 .btn-sm { padding: 4px 10px; font-size: 12px; }
 
 /* ── Scrollbar ── */
@@ -200,7 +194,7 @@ html, body, #root {
   padding: 6px 14px; border-bottom: 1px solid var(--border);
   font-size: 11.5px; color: var(--t2); flex-shrink: 0;
 }
-.crawl-stat b { color: var(--t1); font-weight: 600; }
+.crawl-stat b { color: var(--t1); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ── Sidebar (report tabs + filters) ── */
 .sidebar {
@@ -249,9 +243,9 @@ html, body, #root {
   font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .pill-ok   { background: var(--green-dim); color: var(--green); }
-.pill-warn { background: rgba(245,158,11,0.14); color: var(--yellow); }
-.pill-err  { background: rgba(239,68,68,0.12); color: var(--destruct); }
-.pill-info { background: rgba(59,130,246,0.12); color: var(--blue); }
+.pill-warn { background: color-mix(in srgb, var(--yellow) 14%, transparent); color: var(--yellow); }
+.pill-err  { background: color-mix(in srgb, var(--destruct) 12%, transparent); color: var(--destruct); }
+.pill-info { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
 
 /* ── URL detail panel (bottom dock) ── */
 .detail-dock {
@@ -272,6 +266,13 @@ html, body, #root {
 .empty {
   flex: 1; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 8px; color: var(--t3); font-size: 13px;
+}
+.empty.err { color: var(--destruct); }
+.m-body > .empty {
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  align-items: flex-start;
+  padding: 0 0 14px;
 }
 
 /* ── Toolbar icon button ── */
@@ -315,7 +316,7 @@ html, body, #root {
 .filter-row .btn { margin-left: auto; }
 
 /* Numeric headers follow the body cells so the sort caret sits on the right. */
-.grid thead th.num { text-align: right; }
+.grid thead th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ── Modal ── */
 /* Portaled onto document.body by Radix, so fixed (not den's absolute) to
@@ -323,7 +324,7 @@ html, body, #root {
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.3);
+  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -342,7 +343,7 @@ html, body, #root {
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 0 0 1px var(--border), 0 20px 60px rgba(0,0,0,0.18);
+  box-shadow: 0 0 0 1px var(--border), 0 20px 60px var(--shadow);
   overflow: hidden;
 }
 .modal:focus { outline: none; }
@@ -384,7 +385,6 @@ html, body, #root {
 .fhint { font-size: 11px; color: var(--t3); margin-top: 4px; }
 .frow-2 { display: flex; gap: 7px; }
 .frow-2 .fg { flex: 1; }
-.fdiv { height: 1px; background: var(--border); margin: 14px 0; }
 
 .m-row {
   display: flex;
@@ -418,7 +418,7 @@ html, body, #root {
   border-radius: 50%;
   top: 2px; left: 2px;
   transition: left 0.18s;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  box-shadow: 0 1px 3px var(--shadow-sm);
 }
 .s-toggle.on::after { left: 18px; }
 
@@ -435,3 +435,19 @@ html, body, #root {
 .seg-opt:first-child { border-left: none; }
 .seg-opt:hover { background: var(--bg-subtle); color: var(--t1); }
 .seg-opt.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--bg)); font-weight: 600; }
+
+/* ── Error bar ── */
+.error-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--destruct) 8%, var(--bg));
+  border-bottom: 1px solid color-mix(in srgb, var(--destruct) 28%, var(--border));
+  color: var(--destruct);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.error-bar span { flex: 1; min-width: 0; word-break: break-word; }
+.error-bar .btn { flex-shrink: 0; color: var(--destruct); }

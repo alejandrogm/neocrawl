@@ -14,17 +14,30 @@ export function App() {
   const setProgress = useStore((s) => s.setProgress)
   const setStatus = useStore((s) => s.setStatus)
   const setSettings = useStore((s) => s.setSettings)
+  const error = useStore((s) => s.error)
+  const setError = useStore((s) => s.setError)
 
   useEffect(() => {
-    void window.neocrawl.getSettings().then((s) => {
-      setSettings({ ...s, theme: getThemePref() })
-    })
-    void window.neocrawl.getRows().then((rows) => {
-      if (rows.length) mergeRows(rows)
-    })
+    void window.neocrawl
+      .getSettings()
+      .then((s) => {
+        setSettings({ ...s, theme: getThemePref() })
+      })
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Could not load settings')
+      })
+    void window.neocrawl
+      .getRows()
+      .then((rows) => {
+        if (rows.length) mergeRows(rows)
+      })
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Could not load crawl rows')
+      })
     const offRows = window.neocrawl.onRows(mergeRows)
     const offProgress = window.neocrawl.onProgress(setProgress)
     const offDone = window.neocrawl.onDone(() => setStatus('done'))
+    const offError = window.neocrawl.onError(setError)
     const offMenu = window.neocrawl.onMenu(handleMenuCommand)
     const offTheme = watchSystemTheme()
     const onKey = (e: KeyboardEvent): void => handleShortcut(e)
@@ -33,16 +46,25 @@ export function App() {
       offRows()
       offProgress()
       offDone()
+      offError()
       offMenu()
       offTheme()
       window.removeEventListener('keydown', onKey)
     }
-  }, [mergeRows, setProgress, setStatus, setSettings])
+  }, [mergeRows, setProgress, setStatus, setSettings, setError])
 
   return (
     <div className="app-root">
       <Toolbar />
       <CrawlStats />
+      {error ? (
+        <div className="error-bar" role="alert">
+          <span>{error}</span>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => setError(null)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       <div className="body">
         <Sidebar />
         <main className="content">

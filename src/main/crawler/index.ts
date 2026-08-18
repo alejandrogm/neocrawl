@@ -9,6 +9,7 @@ export type CrawlHooks = {
   onRows: (rows: CrawlRow[]) => void
   onProgress: (p: CrawlProgress) => void
   onDone: (r: CrawlResult) => void
+  onError: (message: string) => void
 }
 
 function sleep(ms: number): Promise<void> {
@@ -228,9 +229,17 @@ export class Crawler {
     const config = this.config
     if (!config) return
     const concurrency = Math.max(1, config.concurrency)
-    const robots = new RobotsCache(config.userAgent, config.timeout)
+    const robots = new RobotsCache(config.userAgent, config.timeout, (msg) =>
+      this.hooks?.onError(msg)
+    )
     const workers = Array.from({ length: concurrency }, () => this.worker(gen, robots))
-    await Promise.all(workers)
+    try {
+      await Promise.all(workers)
+    } catch (err) {
+      if (gen === this.gen) {
+        this.hooks?.onError(err instanceof Error ? err.message : 'Crawl failed')
+      }
+    }
     if (gen !== this.gen) return
     this.finish(gen)
   }
@@ -250,6 +259,17 @@ export class Crawler {
       this.inFlight += 1
       try {
         await this.crawlOne(item, gen, robots)
+      } catch (err) {
+        if (gen !== this.gen) return
+        const row = blankRow(item.url)
+        row.internal = inScope(item.url, this.startUrl, this.config?.crawlSubdomains ?? false)
+        row.crawlDepth = item.depth
+        row.status = 'Network Error'
+        Object.assign(row, classifyIndexability({ ...row, blockedByRobots: false }))
+        this.rows.set(item.url, row)
+        this.emitRow(row)
+        const detail = err instanceof Error ? err.message : String(err)
+        this.hooks?.onError(`${item.url}: ${detail}`)
       } finally {
         this.inFlight -= 1
       }
@@ -303,6 +323,12 @@ export class Crawler {
 
     row.statusCode = result.statusCode
     row.status = result.statusText || (result.statusCode ? String(result.statusCode) : 'No Response')
+    // Per-URL timeouts already appear as rows. The start URL is what the user
+    // typed, so a total miss also raises the banner rather than looking like
+    // an empty successful crawl.
+    if (item.url === this.startUrl && result.statusCode === 0) {
+      this.hooks?.onError(`${item.url}: ${row.status}`)
+    }
     row.contentType = result.contentType
     row.xRobotsTag = result.xRobotsTag
     row.size = result.size

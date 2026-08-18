@@ -79,5 +79,15 @@ export function parseSettings(input: unknown): Settings {
 }
 
 export function parseSnapshot(raw: string): CrawlSnapshot {
-  return snapshotSchema.parse(JSON.parse(raw))
+  let json: unknown
+  try {
+    json = JSON.parse(raw)
+  } catch {
+    throw new Error('Could not open crawl: file is not valid JSON')
+  }
+  const parsed = snapshotSchema.safeParse(json)
+  if (!parsed.success) {
+    throw new Error('Could not open crawl: file is not a valid .neocrawl snapshot')
+  }
+  return parsed.data
 }

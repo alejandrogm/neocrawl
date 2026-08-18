@@ -7,7 +7,7 @@ import { toCsv } from '../renderer/src/lib/csv'
 import { Crawler } from './crawler'
 import { createAppMenu, type MenuCommand } from './menu'
 import { parseSettings, parseSnapshot } from './snapshot'
-import type { CrawlConfig, CrawlRow, Settings } from './crawler/types'
+import type { CrawlConfig, CrawlRow, CrawlSnapshot, Settings } from './crawler/types'
 
 declare const __BUILD_ID__: string
 
@@ -37,7 +37,10 @@ const store = new Store<{ settings: Settings }>({
 let mainWindow: BrowserWindow | null = null
 const crawler = new Crawler()
 
-function send(channel: 'neocrawl:rows' | 'neocrawl:progress' | 'neocrawl:done', payload: unknown): void {
+function send(
+  channel: 'neocrawl:rows' | 'neocrawl:progress' | 'neocrawl:done' | 'neocrawl:error',
+  payload: unknown
+): void {
   mainWindow?.webContents.send(channel, payload)
 }
 
@@ -102,7 +105,8 @@ function setupIPC(): void {
     crawler.start(config, {
       onRows: (rows) => send('neocrawl:rows', rows),
       onProgress: (p) => send('neocrawl:progress', p),
-      onDone: (r) => send('neocrawl:done', r)
+      onDone: (r) => send('neocrawl:done', r),
+      onError: (message) => send('neocrawl:error', message)
     })
   })
   ipcMain.handle('neocrawl:pause', () => crawler.pause())
@@ -123,21 +127,29 @@ function setupIPC(): void {
         filters: [{ name: 'CSV', extensions: ['csv'] }]
       })
       if (canceled || !filePath) return null
-      await writeFile(filePath, toCsv(rows, columns), 'utf8')
+      try {
+        await writeFile(filePath, toCsv(rows, columns), 'utf8')
+      } catch (err) {
+        throw new Error(`Could not export CSV: ${err instanceof Error ? err.message : String(err)}`)
+      }
       return filePath
     }
   )
   ipcMain.handle('neocrawl:save-crawl', async (): Promise<string | null> => {
     if (!mainWindow) return null
     const snapshot = crawler.getSnapshot()
-    if (!snapshot) return null
+    if (!snapshot) throw new Error('Nothing to save — crawl a site first')
     const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
       title: 'Save Crawl',
       defaultPath: 'crawl.neocrawl',
       filters: [{ name: 'neocrawl', extensions: ['neocrawl'] }]
     })
     if (canceled || !filePath) return null
-    await writeFile(filePath, JSON.stringify(snapshot, null, 2), 'utf8')
+    try {
+      await writeFile(filePath, JSON.stringify(snapshot, null, 2), 'utf8')
+    } catch (err) {
+      throw new Error(`Could not save crawl: ${err instanceof Error ? err.message : String(err)}`)
+    }
     return filePath
   })
   ipcMain.handle('neocrawl:open-crawl', async () => {
@@ -148,7 +160,12 @@ function setupIPC(): void {
       filters: [{ name: 'neocrawl', extensions: ['neocrawl', 'json'] }]
     })
     if (canceled || !filePaths[0]) return null
-    const snapshot = parseSnapshot(await readFile(filePaths[0], 'utf8'))
+    let snapshot: CrawlSnapshot
+    try {
+      snapshot = parseSnapshot(await readFile(filePaths[0], 'utf8'))
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : 'Could not open crawl')
+    }
     crawler.loadSnapshot(snapshot)
     return snapshot
   })
@@ -160,7 +177,11 @@ function setupIPC(): void {
     }
   })
   ipcMain.handle('neocrawl:set-settings', (_event, s: unknown) => {
-    store.set('settings', parseSettings(s))
+    try {
+      store.set('settings', parseSettings(s))
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : 'Could not save settings')
+    }
   })
 }
 

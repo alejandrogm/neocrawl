@@ -29,6 +29,7 @@ declare global {
       onRows(cb: (rows: CrawlRow[]) => void): () => void
       onProgress(cb: (p: CrawlProgress) => void): () => void
       onDone(cb: (r: CrawlResult) => void): () => void
+      onError(cb: (message: string) => void): () => void
       onMenu(cb: (command: string) => void): () => void
     }
   }

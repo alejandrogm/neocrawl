@@ -44,12 +44,14 @@ export function SettingsModal() {
   const [draft, setDraft] = useState<Settings>(settings)
   const [themePref, setThemePref] = useState<ThemePref>(getThemePref)
   const [maxDepth, setMaxDepth] = useState('')
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
     setDraft(settings)
     setThemePref(getThemePref())
     setMaxDepth(settings.maxDepth == null ? '' : String(settings.maxDepth))
+    setSaveError(null)
   }, [open, settings])
 
   function patch(partial: Partial<Settings>): void {
@@ -75,9 +77,12 @@ export function SettingsModal() {
     try {
       await window.neocrawl.setSettings(next)
       setSettings(next)
+      setSaveError(null)
       setOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      const msg = err instanceof Error ? err.message : 'Could not save settings'
+      setSaveError(msg)
+      setError(msg)
     }
   }
 
@@ -93,6 +98,7 @@ export function SettingsModal() {
               </Dialog.Description>
             </div>
             <div className="m-body">
+              {saveError ? <div className="empty err">{saveError}</div> : null}
               <div className="m-sec">Appearance</div>
               <div className="m-row">
                 <span className="flabel">Theme</span>
