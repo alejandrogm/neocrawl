@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from 're
 import { exportCurrentView } from '../lib/commands'
 import { buildDupIndex } from '../lib/duplicates'
 import { TABS, viewRows, type Column } from '../lib/tabs'
-import { useStore } from '../store'
+import { useActive, useStore } from '../store'
 import type { CrawlRow, TabId } from '../types'
 
 const COL_WIDTHS_KEY = 'neocrawl:colWidths'
@@ -14,7 +14,8 @@ type ColWidths = Record<string, Record<string, number>>
 
 function defaultWidth(col: Column): number {
   if (col.key === 'address' || col.key === 'canonical' || col.key === 'redirectUrl') return 280
-  if (col.numeric) return 90
+  if (col.format === 'datetime') return 160
+  if (col.numeric || col.format === 'bool') return 90
   if (col.format === 'status' || col.format === 'indexability') return 110
   return 160
 }
@@ -60,21 +61,28 @@ function cell(col: Column, row: CrawlRow): ReactNode {
   }
   if (col.format === 'bytes') return row.size.toLocaleString()
   if (col.format === 'seconds') return row.responseTime ? row.responseTime.toFixed(3) : ''
+  if (col.format === 'datetime') {
+    const n = row[col.key]
+    if (typeof n !== 'number' || n <= 0) return ''
+    return new Date(n).toLocaleString()
+  }
   const v = row[col.key]
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (v == null || v === '') return ''
+  if (col.key === 'foundOrder' && v === 0) return ''
   return String(v)
 }
 
 export function Grid() {
-  const rows = useStore((s) => s.rows)
-  const tab = useStore((s) => s.tab)
-  const filter = useStore((s) => s.filter)
-  const search = useStore((s) => s.search)
-  const sortKey = useStore((s) => s.sortKey)
-  const sortDir = useStore((s) => s.sortDir)
-  const selectedUrl = useStore((s) => s.selectedUrl)
-  const status = useStore((s) => s.status)
-  const error = useStore((s) => s.error)
+  const rows = useActive((c) => c.rows)
+  const tab = useActive((c) => c.tab)
+  const filter = useActive((c) => c.filter)
+  const search = useActive((c) => c.search)
+  const sortKey = useActive((c) => c.sortKey)
+  const sortDir = useActive((c) => c.sortDir)
+  const selectedUrl = useActive((c) => c.selectedUrl)
+  const status = useActive((c) => c.status)
+  const error = useActive((c) => c.error)
   const setSort = useStore((s) => s.setSort)
   const setSelectedUrl = useStore((s) => s.setSelectedUrl)
   const setSearch = useStore((s) => s.setSearch)

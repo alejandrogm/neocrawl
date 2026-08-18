@@ -173,7 +173,7 @@ html, body, #root {
   height: 52px; flex-shrink: 0;
   background: var(--bg); border-bottom: 1px solid var(--border);
   display: flex; align-items: center; gap: 8px;
-  padding: 0 14px 0 80px;           /* left inset clears the macOS traffic lights */
+  padding: 0 14px;
   -webkit-app-region: drag; user-select: none;
 }
 .toolbar button, .toolbar input, .toolbar a { -webkit-app-region: no-drag; }
@@ -292,6 +292,15 @@ html, body, #root {
 }
 .tb-icon-btn:hover { background: var(--bg-subtle); color: var(--t1); }
 
+.tb-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+.tb-actions .tb-icon-btn { margin-left: 0; }
+
 /* ── Sidebar nested filters ── */
 .sb-item.filter {
   padding-left: 22px;
@@ -369,6 +378,7 @@ html, body, #root {
 .m-sec:first-child { margin-top: 0; }
 
 .fg { margin-bottom: 14px; }
+.fg.disabled { opacity: 0.45; pointer-events: none; }
 .flabel { display: block; font-size: 12.5px; font-weight: 500; color: var(--t1); margin-bottom: 5px; }
 .finput {
   width: 100%;
@@ -382,6 +392,21 @@ html, body, #root {
   outline: none;
 }
 .finput:focus { border-color: var(--t1); }
+select.finput {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  margin-bottom: 10px;
+  padding-right: 28px;
+  color-scheme: light;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--t3) 50%),
+    linear-gradient(135deg, var(--t3) 50%, transparent 50%);
+  background-position: calc(100% - 16px) calc(50% - 1px), calc(100% - 11px) calc(50% - 1px);
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+[data-theme="dark"] select.finput { color-scheme: dark; }
 .fhint { font-size: 11px; color: var(--t3); margin-top: 4px; }
 .frow-2 { display: flex; gap: 7px; }
 .frow-2 .fg { flex: 1; }
@@ -503,3 +528,153 @@ html, body, #root {
 .lib-row-actions { display: flex; gap: 4px; justify-content: flex-end; flex-shrink: 0; }
 .lib-primary .finput { padding: 4px 8px; font-size: 12.5px; }
 .modal-sm { width: 400px; }
+
+/* ── Crawl tabs ── */
+.crawl-tabs {
+  height: 40px; flex-shrink: 0;
+  display: flex; align-items: stretch; gap: 2px;
+  padding: 0 8px 0 80px;           /* left inset clears the macOS traffic lights */
+  background: var(--bg-muted);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag; user-select: none;
+}
+.crawl-tab {
+  -webkit-app-region: no-drag;
+  display: flex; align-items: center; gap: 7px;
+  min-width: 0; max-width: 220px;
+  padding: 0 6px 0 10px;
+  margin-top: 6px;
+  font-size: 12px; color: var(--t2);
+  background: transparent; border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  cursor: pointer;
+}
+.crawl-tab:hover { background: var(--bg-subtle); color: var(--t1); }
+.crawl-tab.active {
+  background: var(--bg); color: var(--t1); font-weight: 500;
+  border-color: var(--border);
+  margin-bottom: -1px;
+}
+.crawl-tab-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  background: var(--t4);
+}
+.crawl-tab-dot.running { background: var(--green); }
+.crawl-tab-dot.paused { background: var(--yellow); }
+.crawl-tab-dot.done { background: var(--blue); }
+.crawl-tab-dot.error { background: var(--destruct); }
+.crawl-tab-label {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.crawl-tab-close {
+  display: flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; flex-shrink: 0;
+  border: none; border-radius: 4px;
+  background: transparent; color: var(--t3); cursor: pointer;
+}
+.crawl-tab-close:hover { background: var(--bg-subtle); color: var(--t1); }
+.crawl-tab-add {
+  -webkit-app-region: no-drag;
+  display: flex; align-items: center; justify-content: center;
+  width: 28px; margin: 6px 0 0; padding: 0; flex-shrink: 0;
+  border: none; border-radius: var(--radius);
+  background: transparent; color: var(--t2); cursor: pointer;
+}
+.crawl-tab-add:hover { background: var(--bg-subtle); color: var(--t1); }
+
+/* ── Toolbar overflow menu ── */
+.dd-content {
+  z-index: 250;
+  min-width: 168px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.dd-item {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: var(--t1);
+  cursor: pointer;
+  outline: none;
+}
+.dd-item:hover, .dd-item[data-highlighted] { background: var(--bg-muted); }
+
+/* ── Architecture tree ── */
+.arch {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.arch-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.arch-seg { margin-left: 8px; }
+.arch-total {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.arch-tree { flex: 1; overflow: auto; padding: 6px 0 12px; }
+.arch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding-right: 14px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12.5px;
+  color: var(--t1);
+}
+.arch-row:hover { background: var(--bg-muted); }
+.arch-row.selected { background: var(--sb-active); }
+.arch-chev {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--t3);
+  transition: transform 0.12s;
+}
+.arch-chev.open { transform: rotate(90deg); }
+.arch-chev.empty { display: none; }
+.arch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--t4);
+}
+.arch-dot.ok { background: var(--green); }
+.arch-dot.warn { background: var(--yellow); }
+.arch-dot.err { background: var(--destruct); }
+.arch-ic { flex-shrink: 0; color: var(--t3); }
+.arch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.arch-name.folder { font-style: italic; color: var(--t2); }
+.arch-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { FolderOpen } from 'lucide-react'
 import { openCrawlPath } from '../lib/commands'
-import { useStore } from '../store'
+import { crawlIdForPath, useStore } from '../store'
 import type { CrawlLibraryEntry } from '../types'
 
 function formatDate(ms: number): string {
@@ -20,9 +20,6 @@ function formatSize(bytes: number): string {
 
 export function Library() {
   const setError = useStore((s) => s.setError)
-  const resetCrawl = useStore((s) => s.resetCrawl)
-  const setStatus = useStore((s) => s.setStatus)
-  const setUrl = useStore((s) => s.setUrl)
 
   const [crawls, setCrawls] = useState<CrawlLibraryEntry[] | null>(null)
   const [openPaths, setOpenPaths] = useState<Set<string>>(() => new Set())
@@ -66,7 +63,9 @@ export function Library() {
     setRenaming(null)
     if (!name) return
     try {
-      await window.neocrawl.renameCrawl(path, name)
+      const { path: next } = await window.neocrawl.renameCrawl(path, name)
+      const id = crawlIdForPath(path)
+      if (id) useStore.getState().setFilePath(next, id)
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not rename crawl')
@@ -78,11 +77,18 @@ export function Library() {
     const entry = pendingDelete
     setPendingDelete(null)
     try {
+      const openId = crawlIdForPath(entry.path)
       const { cleared } = await window.neocrawl.deleteCrawl(entry.path)
       if (cleared) {
-        resetCrawl()
-        setStatus('idle')
-        setUrl('')
+        const id = openId ?? crawlIdForPath(entry.path)
+        if (id) {
+          try {
+            await window.neocrawl.close(id)
+          } catch {
+            // File is already gone; drop the slice regardless.
+          }
+          useStore.getState().closeTab(id)
+        }
       }
       await refresh()
     } catch (err) {

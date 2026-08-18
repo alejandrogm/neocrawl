@@ -9,6 +9,8 @@ export type MenuCommand =
   | 'save'
   | 'open'
   | 'library'
+  | 'new-tab'
+  | 'close-tab'
 
 export function createAppMenu(send: (command: MenuCommand) => void): Menu {
   const isMac = process.platform === 'darwin'
@@ -94,8 +96,23 @@ export function createAppMenu(send: (command: MenuCommand) => void): Menu {
   template.push({
     label: 'Window',
     submenu: isMac
-      ? [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }]
-      : [{ role: 'minimize' }, { role: 'close' }]
+      ? [
+          { role: 'minimize' },
+          { role: 'zoom' },
+          { type: 'separator' },
+          { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => send('new-tab') },
+          { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => send('close-tab') },
+          { type: 'separator' },
+          { role: 'front' }
+        ]
+      : [
+          { role: 'minimize' },
+          { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => send('new-tab') },
+          { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => send('close-tab') },
+          { type: 'separator' },
+          // role:close defaults to Ctrl+W on Windows/Linux; Close Tab owns that chord.
+          { role: 'close', accelerator: 'CmdOrCtrl+Shift+W' }
+        ]
   })
 
   return Menu.buildFromTemplate(template)

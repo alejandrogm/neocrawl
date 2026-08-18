@@ -11,6 +11,10 @@ const crawlConfigSchema = z.object({
   respectRobots: z.boolean(),
   respectNofollow: z.boolean(),
   crawlSubdomains: z.boolean(),
+  // Older saved prefs omit this; default on to match DEFAULT_SETTINGS.
+  crawlSitemaps: z.boolean().default(true),
+  customSitemap: z.string().default(''),
+  crawlSitemapOnly: z.boolean().default(false),
   followInternalNofollow: z.boolean(),
   followExternalNofollow: z.boolean(),
   checkImages: z.boolean(),

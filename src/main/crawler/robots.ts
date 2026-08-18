@@ -4,6 +4,7 @@ import { fetchUrl } from './fetcher'
 interface CacheEntry {
   isAllowed: (url: string) => boolean
   crawlDelay: number
+  sitemaps: string[]
 }
 
 function parseRobots(robotsUrl: string, body: string): ReturnType<typeof robotsParser> {
@@ -32,7 +33,7 @@ export class RobotsCache {
   }
 
   private async fetchEntry(origin: string): Promise<CacheEntry> {
-    const allowAll: CacheEntry = { isAllowed: () => true, crawlDelay: 0 }
+    const allowAll: CacheEntry = { isAllowed: () => true, crawlDelay: 0, sitemaps: [] }
     const robotsUrl = `${origin}/robots.txt`
     try {
       const res = await fetchUrl(robotsUrl, {
@@ -51,7 +52,8 @@ export class RobotsCache {
       const parser = parseRobots(robotsUrl, res.body.toString('utf8'))
       return {
         isAllowed: (url) => parser.isAllowed(url, this.userAgent) !== false,
-        crawlDelay: parser.getCrawlDelay(this.userAgent) ?? 0
+        crawlDelay: parser.getCrawlDelay(this.userAgent) ?? 0,
+        sitemaps: parser.getSitemaps()
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'Network Error'
@@ -75,6 +77,15 @@ export class RobotsCache {
       return entry.crawlDelay
     } catch {
       return 0
+    }
+  }
+
+  async getSitemaps(url: string): Promise<string[]> {
+    try {
+      const entry = await this.load(new URL(url).origin)
+      return entry.sitemaps
+    } catch {
+      return []
     }
   }
 }

@@ -33,6 +33,10 @@ export interface CrawlRow {
   crawlDepth: number
   internal: boolean
   alt: string
+  inSitemap: boolean
+  isSitemap: boolean
+  foundOrder: number
+  foundAt: number
 }
 
 export interface Link {
@@ -54,6 +58,9 @@ export interface CrawlConfig {
   respectRobots: boolean
   respectNofollow: boolean
   crawlSubdomains: boolean
+  crawlSitemaps: boolean
+  customSitemap: string
+  crawlSitemapOnly: boolean
   followInternalNofollow: boolean
   followExternalNofollow: boolean
   checkImages: boolean
@@ -70,6 +77,9 @@ export interface Settings {
   respectRobots: boolean
   respectNofollow: boolean
   crawlSubdomains: boolean
+  crawlSitemaps: boolean
+  customSitemap: string
+  crawlSitemapOnly: boolean
   followInternalNofollow: boolean
   followExternalNofollow: boolean
   checkImages: boolean
@@ -121,6 +131,7 @@ export type TabId =
   | 'images'
   | 'canonicals'
   | 'directives'
+  | 'sitemaps'
   | 'depth'
 
 export type FilterId =
@@ -156,4 +167,9 @@ export type FilterId =
   | 'follow'
   | 'nofollow'
   | 'nofollow-links'
+  | 'in-sitemap'
+  | 'not-in-sitemap'
+  | 'crawled-sitemaps'
+  | 'non-indexable-in-sitemap'
+  | 'orphan-sitemap'
   | `depth-${number}`

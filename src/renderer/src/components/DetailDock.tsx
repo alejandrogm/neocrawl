@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { useStore } from '../store'
+import { useActive, useStore } from '../store'
 import type { CrawlRow, Link } from '../types'
 
 const MIN_H = 120
@@ -40,6 +40,10 @@ const FIELDS: { key: keyof CrawlRow; label: string }[] = [
   { key: 'uniqueInlinks', label: 'Unique Inlinks' },
   { key: 'uniqueOutlinks', label: 'Unique Outlinks' },
   { key: 'crawlDepth', label: 'Crawl Depth' },
+  { key: 'foundOrder', label: 'Found' },
+  { key: 'foundAt', label: 'Found At' },
+  { key: 'inSitemap', label: 'In Sitemap' },
+  { key: 'isSitemap', label: 'Sitemap' },
   { key: 'internal', label: 'Internal' },
   { key: 'hasNofollowLinks', label: 'Nofollow Links' },
   { key: 'alt', label: 'Alt Text' }
@@ -49,6 +53,11 @@ function formatField(row: CrawlRow, key: keyof CrawlRow): string {
   const v = row[key]
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (v == null || v === '') return ''
+  if (key === 'foundAt') {
+    if (typeof v !== 'number' || v <= 0) return ''
+    return new Date(v).toLocaleString()
+  }
+  if (key === 'foundOrder' && v === 0) return ''
   return String(v)
 }
 
@@ -100,8 +109,9 @@ function LinksTable({
 }
 
 export function DetailDock() {
-  const rows = useStore((s) => s.rows)
-  const selectedUrl = useStore((s) => s.selectedUrl)
+  const rows = useActive((c) => c.rows)
+  const selectedUrl = useActive((c) => c.selectedUrl)
+  const crawlId = useStore((s) => s.activeId)
   const row = selectedUrl ? (rows.find((r) => r.address === selectedUrl) ?? null) : null
 
   const [tab, setTab] = useState<DockTab>('details')
@@ -126,7 +136,7 @@ export function DetailDock() {
     setLinksLoading(true)
     setLinksError(null)
     void window.neocrawl
-      .getLinks(useStore.getState().crawlId, selectedUrl)
+      .getLinks(crawlId, selectedUrl)
       .then((next) => {
         if (cancelled) return
         setLinks(next)
@@ -140,7 +150,7 @@ export function DetailDock() {
     return () => {
       cancelled = true
     }
-  }, [selectedUrl, rows])
+  }, [selectedUrl, rows, crawlId])
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>): void {
     e.preventDefault()

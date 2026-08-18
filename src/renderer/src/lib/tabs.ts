@@ -5,7 +5,7 @@ export interface Column {
   key: keyof CrawlRow
   label: string
   numeric?: boolean
-  format?: 'status' | 'indexability' | 'bytes' | 'seconds'
+  format?: 'status' | 'indexability' | 'bytes' | 'seconds' | 'bool' | 'datetime'
 }
 
 export interface FilterCtx {
@@ -120,6 +120,10 @@ const COL = {
   inlinks: { key: 'inlinks', label: 'Inlinks', numeric: true },
   outlinks: { key: 'outlinks', label: 'Outlinks', numeric: true },
   crawlDepth: { key: 'crawlDepth', label: 'Crawl Depth', numeric: true },
+  inSitemap: { key: 'inSitemap', label: 'In Sitemap', format: 'bool' },
+  isSitemap: { key: 'isSitemap', label: 'Sitemap', format: 'bool' },
+  foundOrder: { key: 'foundOrder', label: 'Found', numeric: true },
+  foundAt: { key: 'foundAt', label: 'Found At', numeric: true, format: 'datetime' },
   alt: { key: 'alt', label: 'Alt Text' },
   metaRobots: { key: 'metaRobots', label: 'Meta Robots 1' },
   xRobotsTag: { key: 'xRobotsTag', label: 'X-Robots-Tag 1' }
@@ -140,6 +144,8 @@ export const TABS: Record<TabId, TabDef> = {
     pred: (row) => row.internal,
     columns: [
       COL.address,
+      COL.foundOrder,
+      COL.foundAt,
       COL.contentType,
       COL.statusCode,
       COL.status,
@@ -152,6 +158,7 @@ export const TABS: Record<TabId, TabDef> = {
       COL.size,
       COL.wordCount,
       COL.crawlDepth,
+      COL.inSitemap,
       COL.inlinks,
       COL.outlinks,
       COL.responseTime
@@ -173,6 +180,7 @@ export const TABS: Record<TabId, TabDef> = {
     pred: (row) => !row.internal,
     columns: [
       COL.address,
+      COL.foundOrder,
       COL.contentType,
       COL.statusCode,
       COL.status,
@@ -194,6 +202,7 @@ export const TABS: Record<TabId, TabDef> = {
     pred: () => true,
     columns: [
       COL.address,
+      COL.foundOrder,
       COL.statusCode,
       COL.status,
       COL.indexability,
@@ -244,7 +253,7 @@ export const TABS: Record<TabId, TabDef> = {
     primaryText: 'title',
     dupField: 'title',
     pred: (row) => row.internal && kindOf(row) === 'html',
-    columns: [COL.address, COL.title, COL.titleLength, COL.indexability, COL.statusCode],
+    columns: [COL.address, COL.foundOrder, COL.title, COL.titleLength, COL.indexability, COL.statusCode],
     filters: [
       ALL,
       { id: 'missing', label: 'Missing', pred: (row) => !row.title.trim() },
@@ -266,6 +275,7 @@ export const TABS: Record<TabId, TabDef> = {
     pred: (row) => row.internal && kindOf(row) === 'html',
     columns: [
       COL.address,
+      COL.foundOrder,
       COL.metaDescription,
       COL.metaDescriptionLength,
       COL.title,
@@ -298,7 +308,7 @@ export const TABS: Record<TabId, TabDef> = {
     primaryText: 'h1',
     dupField: 'h1',
     pred: (row) => row.internal && kindOf(row) === 'html',
-    columns: [COL.address, COL.h1, COL.h1Length, COL.title, COL.statusCode],
+    columns: [COL.address, COL.foundOrder, COL.h1, COL.h1Length, COL.title, COL.statusCode],
     filters: [
       ALL,
       { id: 'missing', label: 'Missing', pred: (row) => !row.h1.trim() },
@@ -313,7 +323,7 @@ export const TABS: Record<TabId, TabDef> = {
     primaryText: 'h2_1',
     dupField: 'h2_1',
     pred: (row) => row.internal && kindOf(row) === 'html',
-    columns: [COL.address, COL.h2_1, COL.h2_2, COL.title, COL.statusCode],
+    columns: [COL.address, COL.foundOrder, COL.h2_1, COL.h2_2, COL.title, COL.statusCode],
     filters: [
       ALL,
       { id: 'missing', label: 'Missing', pred: (row) => !row.h2_1.trim() },
@@ -331,7 +341,7 @@ export const TABS: Record<TabId, TabDef> = {
     label: 'Images',
     primaryText: 'alt',
     pred: (row) => kindOf(row) === 'images',
-    columns: [COL.address, COL.contentType, COL.size, COL.alt, COL.statusCode],
+    columns: [COL.address, COL.foundOrder, COL.contentType, COL.size, COL.alt, COL.statusCode],
     filters: [
       ALL,
       { id: 'over-100kb', label: 'Over 100 KB', pred: (row) => row.size > 100 * 1024 },
@@ -344,7 +354,7 @@ export const TABS: Record<TabId, TabDef> = {
     label: 'Canonicals',
     primaryText: 'title',
     pred: (row) => row.internal && kindOf(row) === 'html',
-    columns: [COL.address, COL.canonical, COL.indexability, COL.indexabilityStatus, COL.statusCode],
+    columns: [COL.address, COL.foundOrder, COL.canonical, COL.indexability, COL.indexabilityStatus, COL.statusCode],
     filters: [
       ALL,
       {
@@ -373,6 +383,7 @@ export const TABS: Record<TabId, TabDef> = {
     pred: (row) => row.internal && kindOf(row) === 'html',
     columns: [
       COL.address,
+      COL.foundOrder,
       COL.metaRobots,
       COL.xRobotsTag,
       COL.indexability,
@@ -388,6 +399,46 @@ export const TABS: Record<TabId, TabDef> = {
       { id: 'nofollow-links', label: 'Nofollow Links', pred: (row) => row.hasNofollowLinks }
     ]
   },
+  sitemaps: {
+    id: 'sitemaps',
+    label: 'Sitemaps',
+    primaryText: 'title',
+    pred: (row) => row.internal || row.isSitemap,
+    columns: [
+      COL.address,
+      COL.foundOrder,
+      COL.isSitemap,
+      COL.inSitemap,
+      COL.statusCode,
+      COL.status,
+      COL.indexability,
+      COL.indexabilityStatus,
+      COL.title,
+      COL.canonical,
+      COL.inlinks,
+      COL.crawlDepth
+    ],
+    filters: [
+      ALL,
+      { id: 'crawled-sitemaps', label: 'Crawled sitemaps', pred: (row) => row.isSitemap },
+      { id: 'in-sitemap', label: 'URLs in Sitemap', pred: (row) => row.inSitemap },
+      {
+        id: 'not-in-sitemap',
+        label: 'URLs not in Sitemap',
+        pred: (row) => !row.inSitemap && !row.isSitemap
+      },
+      {
+        id: 'non-indexable-in-sitemap',
+        label: 'Non-Indexable in Sitemap',
+        pred: (row) => row.inSitemap && row.indexability === 'Non-Indexable'
+      },
+      {
+        id: 'orphan-sitemap',
+        label: 'Orphan URLs',
+        pred: (row) => row.inSitemap && !row.isSitemap && row.uniqueInlinks === 0
+      }
+    ]
+  },
   depth: {
     id: 'depth',
     label: 'Depth',
@@ -395,6 +446,7 @@ export const TABS: Record<TabId, TabDef> = {
     pred: (row) => row.internal,
     columns: [
       COL.address,
+      COL.foundOrder,
       COL.crawlDepth,
       COL.statusCode,
       COL.title,
@@ -416,6 +468,7 @@ export const TAB_ORDER: TabId[] = [
   'images',
   'canonicals',
   'directives',
+  'sitemaps',
   'depth'
 ]
 

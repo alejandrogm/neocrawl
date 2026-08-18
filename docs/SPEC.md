@@ -19,8 +19,9 @@ its own recorded row. `User-Agent` is configurable, defaults to
 `neocrawl/0.1 (+https://github.com/) Mozilla/5.0 compatible`.
 
 **Frontier.** FIFO queue of `{ url, depth, foundOn }`. A `Set` of normalised URLs guards
-against re-queueing. Concurrency is a fixed worker pool (default 5) pulling from the
-queue; the crawl ends when the queue drains and every worker is idle.
+against re-queueing. Concurrency is a worker pool (default 5) pulling from the queue;
+the in-flight cap follows live `config.concurrency` so Fix 429 can drop it to 1 without
+respawning workers. The crawl ends when the queue drains and every worker is idle.
 
 **URL normalisation** (before dedupe): lowercase scheme+host, strip default port, strip
 fragment, resolve `.`/`..`, keep query string as-is, keep trailing slash as-is (a
@@ -41,7 +42,8 @@ concurrency (default 5), timeout (default 20s), retry once on network error/time
 **Only `text/html` is parsed.** Other content types record status/size/type and stop.
 
 **Controls:** Start, Pause (workers finish in-flight requests, queue holds), Resume,
-Stop, Clear.
+Stop, Clear. **Fix 429** pauses, sets live concurrency to 1, and puts the start host on
+the 429 backoff so Resume does not immediately re-hit the rate limit.
 
 ## 3. Data extracted per URL
 
@@ -63,6 +65,8 @@ Stop, Clear.
 | Redirect URL, Redirect Type | `Location` + status |
 | Inlinks, Outlinks, Unique Inlinks, Unique Outlinks | link graph |
 | Crawl Depth | BFS level from start URL |
+| Found | Discovery order (1 = start URL) |
+| Found At | Wall-clock time the URL was first queued |
 | Hreflang* | `<link rel=alternate hreflang>` |
 
 `*` Pixel Width and Hreflang are stretch — ship the rest first.
@@ -113,7 +117,8 @@ Duplicate detection: exact string match, computed on demand over the current row
   filters the address + the tab's primary text column, column set changes per tab.
 - **Detail dock:** selecting a row shows a `.kv` list of every field, plus Inlinks /
   Outlinks / Image Details sub-tabs.
-- **Export:** current tab + filter → CSV, via a native save dialog.
+- **Export:** current tab + filter → CSV, via a native save dialog. Default name is
+  `{issue}-{dd-mm-yyyy}-neocrawl.csv` (`title-missing-18-08-2026-neocrawl.csv`).
 - **Save / Open crawl:** whole crawl serialised to a `.neocrawl` JSON file. Rows live in
   memory; there is no database in v1.
 - **Settings modal:** concurrency, timeout, user agent, max URLs, max depth, respect

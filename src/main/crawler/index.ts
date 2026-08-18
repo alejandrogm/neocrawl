@@ -1,11 +1,14 @@
 import { resolve } from 'node:path'
 import { createCrawlDb, newCrawlPath, openCrawlDb, type CrawlDb } from '../store/db'
 import { extractHtml, decodeBody, isHtmlContentType, type DiscoveredLink } from './extract'
-import { fetchUrl } from './fetcher'
+import { fetchUrl, type FetchResult } from './fetcher'
 import { classifyIndexability } from './indexability'
 import { Frontier, inScope, normaliseUrl, type FrontierItem } from './queue'
 import { RobotsCache } from './robots'
+import { collectSitemapUrls } from './sitemap'
 import type { CrawlConfig, CrawlProgress, CrawlResult, CrawlRow, CrawlSnapshot, Link } from './types'
+
+export { fetchUrl, retryAfterDelayMs } from './fetcher'
 
 export type CrawlHooks = {
   onRows: (rows: CrawlRow[]) => void
@@ -29,9 +32,40 @@ function sleep(ms: number): Promise<void> {
  */
 export class HostGate {
   private chain = new Map<string, Promise<void>>()
+  private penalty = new Map<string, number>()
+  private coolUntil = new Map<string, number>()
+  private lapseAt = new Map<string, number>()
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /**
+   * A 429 is a host-level signal, not a per-URL one. Without this, five
+   * workers each discover the 429 independently and keep hammering. Starts at
+   * 1s and doubles, capped around 10s; a host that never 429s never enters
+   * these maps and stays on the delay-0 free-for-all path.
+   *
+   * The penalty lapses after max(30s, penalty×5) so a host that recovered
+   * isn't spaced for the rest of the crawl. The window has to outlive the
+   * next several spaced requests — expire it on the first gap and the pool
+   * walks straight back into a 429.
+   */
+  penalize(host: string): void {
+    const prev = this.penaltySec(host)
+    const next = Math.min(prev > 0 ? prev * 2 : 1, 10)
+    this.penalty.set(host, next)
+    const t = this.now()
+    this.coolUntil.set(host, t + next * 1000)
+    this.lapseAt.set(host, t + Math.max(30, next * 5) * 1000)
+  }
+
+  private penaltySec(host: string): number {
+    if (this.now() >= (this.lapseAt.get(host) ?? 0)) return 0
+    return this.penalty.get(host) ?? 0
+  }
 
   async run<T>(host: string, delaySec: number, fn: () => Promise<T>): Promise<T> {
-    if (delaySec <= 0) return fn()
+    const delay = Math.max(delaySec, this.penaltySec(host))
+    if (delay <= 0) return fn()
     const prev = this.chain.get(host) ?? Promise.resolve()
     let release!: () => void
     const mine = new Promise<void>((r) => {
@@ -42,10 +76,13 @@ export class HostGate {
       prev.then(() => mine).catch(() => undefined)
     )
     await prev
+    const waitCool = (this.coolUntil.get(host) ?? 0) - this.now()
+    if (waitCool > 0) await sleep(waitCool)
     try {
       return await fn()
     } finally {
-      void sleep(delaySec * 1000).then(release)
+      const gap = Math.max(delaySec, this.penaltySec(host))
+      void sleep(gap * 1000).then(release)
     }
   }
 }
@@ -85,7 +122,11 @@ function blankRow(address: string): CrawlRow {
     uniqueOutlinks: 0,
     crawlDepth: 0,
     internal: true,
-    alt: ''
+    alt: '',
+    inSitemap: false,
+    isSitemap: false,
+    foundOrder: 0,
+    foundAt: 0
   }
 }
 
@@ -113,6 +154,11 @@ export class Crawler {
   private frontier = new Frontier()
   private rows = new Map<string, CrawlRow>()
   private links: Link[] = []
+  // First non-empty alt per destination. `links.find` per URL is O(edges);
+  // at the 50k-row / 2M-edge target that is ~1e11 comparisons.
+  private alts = new Map<string, string>()
+  private sitemapUrls = new Set<string>()
+  private sitemapDocs = new Set<string>()
   private pendingRows: CrawlRow[] = []
   private pendingLinks: Link[] = []
   private store: CrawlDb | null = null
@@ -149,6 +195,19 @@ export class Crawler {
 
   resume(): void {
     if (!this.stopped) this.paused = false
+  }
+
+  // Pause, drop the live in-flight cap to 1, and put the start host on the
+  // 429 backoff so Resume doesn't immediately walk back into the same rate limit.
+  fix429(): void {
+    this.pause()
+    if (this.config) this.config.concurrency = 1
+    if (!this.startUrl) return
+    try {
+      this.gate.penalize(new URL(this.startUrl).hostname)
+    } catch {
+      // startUrl is validated at start(); a parse miss just skips the penalty.
+    }
   }
 
   stop(): void {
@@ -212,6 +271,9 @@ export class Crawler {
       this.startUrl = snapshot.config.startUrl
       this.startChain = new Set([snapshot.config.startUrl])
       this.links = snapshot.links.map((l) => ({ ...l }))
+      for (const l of this.links) {
+        if (l.alt && !this.alts.has(l.to)) this.alts.set(l.to, l.alt)
+      }
       for (const row of snapshot.rows) this.rows.set(row.address, { ...row })
       return snapshot
     } catch (err) {
@@ -230,6 +292,9 @@ export class Crawler {
     this.frontier.reset()
     this.rows.clear()
     this.links = []
+    this.alts.clear()
+    this.sitemapUrls.clear()
+    this.sitemapDocs.clear()
     this.pendingRows = []
     this.pendingLinks = []
     this.inFlight = 0
@@ -290,6 +355,18 @@ export class Crawler {
     const robots = new RobotsCache(config.userAgent, config.timeout, (msg) =>
       this.hooks?.onError(msg)
     )
+    // Sitemap fetches block the first page fetch so orphans are queued before workers drain the frontier.
+    if (config.crawlSitemaps) {
+      try {
+        await this.seedSitemaps(gen, robots)
+      } catch (err) {
+        if (gen === this.gen) {
+          const detail = err instanceof Error ? err.message : String(err)
+          this.hooks?.onError(`Sitemap discovery failed (${detail}). Continuing without sitemaps.`)
+        }
+      }
+    }
+    if (gen !== this.gen) return
     const workers = Array.from({ length: concurrency }, () => this.worker(gen, robots))
     try {
       await Promise.all(workers)
@@ -302,10 +379,122 @@ export class Crawler {
     this.finish(gen)
   }
 
+  private async seedSitemaps(gen: number, robots: RobotsCache): Promise<void> {
+    const config = this.config
+    if (!config || gen !== this.gen) return
+    let origin: string
+    try {
+      origin = new URL(this.startUrl).origin
+    } catch {
+      return
+    }
+    const custom = config.customSitemap?.trim() ?? ''
+    let seeds: string[]
+    if (custom) {
+      const abs = normaliseUrl(custom, this.startUrl)
+      if (!abs) {
+        this.hooks?.onError(`Custom sitemap URL is invalid (${custom}). Continuing without sitemaps.`)
+        return
+      }
+      seeds = [abs]
+    } else {
+      const declared = await robots.getSitemaps(this.startUrl)
+      if (gen !== this.gen) return
+      seeds = declared.length > 0 ? declared : [`${origin}/sitemap.xml`]
+    }
+    const locs = await collectSitemapUrls({
+      seeds,
+      fetchXml: async (url) => {
+        if (gen !== this.gen) return null
+        try {
+          const res = await fetchUrl(url, {
+            userAgent: config.userAgent,
+            timeout: config.timeout,
+            method: 'GET'
+          })
+          this.recordSitemapDoc(url, res)
+          if (res.statusCode === 0 || res.statusCode >= 500) {
+            const reason = res.statusText || (res.statusCode ? String(res.statusCode) : 'Network Error')
+            this.hooks?.onError(`Could not fetch sitemap ${url} (${reason}). Skipping.`)
+            return null
+          }
+          if (res.statusCode < 200 || res.statusCode >= 300 || !res.body) return null
+          return res.body.toString('utf8')
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : 'Network Error'
+          this.recordSitemapDoc(url, {
+            statusCode: 0,
+            statusText: reason,
+            contentType: '',
+            xRobotsTag: '',
+            redirectUrl: '',
+            body: null,
+            size: 0,
+            responseTime: 0
+          })
+          this.hooks?.onError(`Could not fetch sitemap ${url} (${reason}). Skipping.`)
+          return null
+        }
+      }
+    })
+    if (gen !== this.gen) return
+    for (const loc of locs) {
+      const to = normaliseUrl(loc, this.startUrl)
+      if (!to) continue
+      if (!inScope(to, this.startUrl, config.crawlSubdomains)) continue
+      // Mark even if enqueue no-ops (start URL is already queued).
+      this.sitemapUrls.add(to)
+      this.frontier.enqueue(to, 0, this.startUrl, config.maxUrls, config.maxDepth)
+    }
+  }
+
+  private recordSitemapDoc(url: string, res: FetchResult): void {
+    const config = this.config
+    if (!config) return
+    const address = normaliseUrl(url, this.startUrl) ?? url
+    this.sitemapDocs.add(address)
+    const stamp = this.frontier.remember(address)
+    const row = blankRow(address)
+    row.foundOrder = stamp?.order ?? 0
+    row.foundAt = stamp?.at ?? 0
+    row.internal = inScope(address, this.startUrl, config.crawlSubdomains)
+    row.isSitemap = true
+    row.inSitemap = this.sitemapUrls.has(address)
+    row.contentType = res.contentType
+    row.statusCode = res.statusCode
+    row.status = res.statusText || (res.statusCode ? String(res.statusCode) : 'No Response')
+    row.xRobotsTag = res.xRobotsTag
+    row.size = res.size
+    row.responseTime = res.responseTime
+    row.redirectUrl = res.redirectUrl ? (normaliseUrl(res.redirectUrl, address) ?? res.redirectUrl) : ''
+    if (res.statusCode >= 300 && res.statusCode < 400) row.redirectType = 'HTTP Redirect'
+    Object.assign(
+      row,
+      classifyIndexability({
+        blockedByRobots: false,
+        statusCode: row.statusCode,
+        metaRobots: row.metaRobots,
+        xRobotsTag: row.xRobotsTag,
+        canonical: row.canonical,
+        address: row.address
+      })
+    )
+    this.rows.set(address, row)
+    this.emitRow(row)
+  }
+
   private async worker(gen: number, robots: RobotsCache): Promise<void> {
     while (gen === this.gen && !this.stopped) {
       if (this.paused) {
         await sleep(50)
+        continue
+      }
+      // Cap is read live so Fix 429 can drop a 5-wide pool to 1 without
+      // tearing workers down. The check is sync through inFlight++ so two
+      // workers can't both sneak past a cap of 1.
+      const cap = Math.max(1, this.config?.concurrency ?? 1)
+      if (this.inFlight >= cap) {
+        await sleep(30)
         continue
       }
       const item = this.frontier.dequeue()
@@ -322,6 +511,10 @@ export class Crawler {
         const row = blankRow(item.url)
         row.internal = inScope(item.url, this.startUrl, this.config?.crawlSubdomains ?? false)
         row.crawlDepth = item.depth
+        row.inSitemap = this.sitemapUrls.has(item.url)
+        row.isSitemap = this.sitemapDocs.has(item.url)
+        row.foundOrder = item.foundOrder
+        row.foundAt = item.foundAt
         row.status = 'Network Error'
         Object.assign(row, classifyIndexability({ ...row, blockedByRobots: false }))
         this.rows.set(item.url, row)
@@ -342,7 +535,11 @@ export class Crawler {
     const row = blankRow(item.url)
     row.internal = internal
     row.crawlDepth = item.depth
-    row.alt = this.links.find((l) => l.to === item.url && l.alt)?.alt ?? ''
+    row.inSitemap = this.sitemapUrls.has(item.url)
+    row.isSitemap = this.sitemapDocs.has(item.url)
+    row.foundOrder = item.foundOrder
+    row.foundAt = item.foundAt
+    row.alt = this.alts.get(item.url) ?? ''
 
     if (config.respectRobots) {
       const allowed = await robots.isAllowed(item.url)
@@ -374,7 +571,8 @@ export class Crawler {
       fetchUrl(item.url, {
         timeout: config.timeout,
         userAgent: config.userAgent,
-        method: internal ? 'GET' : 'HEAD'
+        method: internal ? 'GET' : 'HEAD',
+        on429: () => this.gate.penalize(host)
       })
     )
     if (gen !== this.gen) return
@@ -472,6 +670,7 @@ export class Crawler {
       }
       this.links.push(link)
       this.pendingLinks.push(link)
+      if (d.alt && !this.alts.has(to)) this.alts.set(to, d.alt)
 
       let follow = true
       if (d.type === 'img' && !config.checkImages) follow = false
@@ -482,7 +681,7 @@ export class Crawler {
         if (targetInternal && !config.followInternalNofollow) follow = false
         if (!targetInternal && !config.followExternalNofollow) follow = false
       }
-      if (follow) {
+      if (follow && !config.crawlSitemapOnly) {
         this.frontier.enqueue(to, item.depth + 1, item.url, config.maxUrls, config.maxDepth)
       }
     }

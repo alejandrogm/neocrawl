@@ -17,7 +17,7 @@ import type { CrawlConfig, CrawlLibraryEntry, CrawlRow, CrawlSnapshot, Link } fr
 // node:sqlite is still experimental. Every call lives in this file so an
 // Electron major that shifts the API is a one-file change.
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 4
 
 const SCHEMA = `
 CREATE TABLE meta (
@@ -58,7 +58,11 @@ CREATE TABLE rows (
   unique_outlinks INTEGER,
   crawl_depth INTEGER,
   internal INTEGER,
-  alt TEXT
+  alt TEXT,
+  in_sitemap INTEGER,
+  is_sitemap INTEGER,
+  found_order INTEGER,
+  found_at INTEGER
 );
 CREATE TABLE links (
   from_url TEXT,
@@ -87,9 +91,9 @@ INSERT OR REPLACE INTO rows (
   has_nofollow_links, meta_robots, x_robots_tag, canonical,
   word_count, size, response_time, redirect_url, redirect_type,
   inlinks, outlinks, unique_inlinks, unique_outlinks,
-  crawl_depth, internal, alt
+  crawl_depth, internal, alt, in_sitemap, is_sitemap, found_order, found_at
 ) VALUES (
-  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 )
 `
 
@@ -142,6 +146,19 @@ function migrate(db: DatabaseSync): void {
   if (version > SCHEMA_VERSION) {
     throw new Error('Crawl file was written by a newer version of neocrawl')
   }
+  if (version < 2) {
+    db.exec('ALTER TABLE rows ADD COLUMN in_sitemap INTEGER NOT NULL DEFAULT 0')
+    db.exec('PRAGMA user_version = 2')
+  }
+  if (version < 3) {
+    db.exec('ALTER TABLE rows ADD COLUMN is_sitemap INTEGER NOT NULL DEFAULT 0')
+    db.exec('PRAGMA user_version = 3')
+  }
+  if (version < 4) {
+    db.exec('ALTER TABLE rows ADD COLUMN found_order INTEGER NOT NULL DEFAULT 0')
+    db.exec('ALTER TABLE rows ADD COLUMN found_at INTEGER NOT NULL DEFAULT 0')
+    db.exec('PRAGMA user_version = 4')
+  }
 }
 
 function openDatabase(path: string): DatabaseSync {
@@ -186,7 +203,11 @@ function rowValues(row: CrawlRow): (string | number)[] {
     row.uniqueOutlinks,
     row.crawlDepth,
     row.internal ? 1 : 0,
-    row.alt
+    row.alt,
+    row.inSitemap ? 1 : 0,
+    row.isSitemap ? 1 : 0,
+    row.foundOrder,
+    row.foundAt
   ]
 }
 
@@ -234,7 +255,11 @@ function rowFromDb(r: Record<string, unknown>): CrawlRow {
     uniqueOutlinks: asNumber(r.unique_outlinks),
     crawlDepth: asNumber(r.crawl_depth),
     internal: asNumber(r.internal) === 1,
-    alt: asString(r.alt)
+    alt: asString(r.alt),
+    inSitemap: asNumber(r.in_sitemap) === 1,
+    isSitemap: asNumber(r.is_sitemap) === 1,
+    foundOrder: asNumber(r.found_order),
+    foundAt: asNumber(r.found_at)
   }
 }
 

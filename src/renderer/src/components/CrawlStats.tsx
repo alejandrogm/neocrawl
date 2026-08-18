@@ -1,7 +1,7 @@
-import { useStore } from '../store'
+import { useActive } from '../store'
 
 export function CrawlStats() {
-  const progress = useStore((s) => s.progress)
+  const progress = useActive((c) => c.progress)
   const { crawled, queued, total, rate } = progress
   const pct = total > 0 ? Math.min(100, (crawled / total) * 100) : 0
 

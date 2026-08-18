@@ -2,6 +2,8 @@ export interface FrontierItem {
   url: string
   depth: number
   foundOn: string
+  foundOrder: number
+  foundAt: number
 }
 
 function isHttpUrl(u: URL): boolean {
@@ -67,6 +69,8 @@ export function inScope(url: string, startUrl: string, crawlSubdomains: boolean)
 export class Frontier {
   private q: FrontierItem[] = []
   private seen = new Set<string>()
+  private nextOrder = 1
+  private stamps = new Map<string, { order: number; at: number }>()
 
   get queued(): number {
     return this.q.length
@@ -93,8 +97,32 @@ export class Frontier {
     if (maxDepth !== null && depth > maxDepth) return false
     if (this.seen.size >= maxUrls) return false
     this.seen.add(norm)
-    this.q.push({ url: norm, depth, foundOn })
+    const stamp = this.stamp(norm)
+    this.q.push({
+      url: norm,
+      depth,
+      foundOn,
+      foundOrder: stamp.order,
+      foundAt: stamp.at
+    })
     return true
+  }
+
+  // Sitemap docs are fetched before workers run. Marking them seen here
+  // stops a later in-page link from fetching the same XML twice.
+  remember(url: string): { order: number; at: number } | null {
+    const norm = normaliseUrl(url)
+    if (!norm) return null
+    this.seen.add(norm)
+    return this.stamp(norm)
+  }
+
+  private stamp(norm: string): { order: number; at: number } {
+    const existing = this.stamps.get(norm)
+    if (existing) return existing
+    const next = { order: this.nextOrder++, at: Date.now() }
+    this.stamps.set(norm, next)
+    return next
   }
 
   dequeue(): FrontierItem | undefined {
@@ -104,5 +132,7 @@ export class Frontier {
   reset(): void {
     this.q = []
     this.seen.clear()
+    this.nextOrder = 1
+    this.stamps.clear()
   }
 }

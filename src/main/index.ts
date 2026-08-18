@@ -34,6 +34,9 @@ const DEFAULT_SETTINGS: Settings = {
   respectRobots: true,
   respectNofollow: true,
   crawlSubdomains: false,
+  crawlSitemaps: true,
+  customSitemap: '',
+  crawlSitemapOnly: false,
   followInternalNofollow: false,
   followExternalNofollow: false,
   checkImages: true,
@@ -125,6 +128,12 @@ function asCrawlId(crawlId: unknown): string {
   return crawlId
 }
 
+function csvDefaultName(fileName: unknown): string {
+  if (typeof fileName !== 'string' || !fileName) return 'neocrawl.csv'
+  const base = basename(fileName)
+  return /^[a-zA-Z0-9._-]+\.csv$/.test(base) ? base : 'neocrawl.csv'
+}
+
 function crawlerFor(crawlId: string): Crawler {
   let crawler = pool.get(crawlId)
   if (!crawler) {
@@ -171,6 +180,7 @@ function setupIPC(): void {
   })
   ipcMain.handle('neocrawl:pause', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.pause())
   ipcMain.handle('neocrawl:resume', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.resume())
+  ipcMain.handle('neocrawl:fix-429', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.fix429())
   ipcMain.handle('neocrawl:stop', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.stop())
   ipcMain.handle('neocrawl:clear', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.clear())
   ipcMain.handle('neocrawl:close', (_event, crawlId: unknown) => {
@@ -189,11 +199,11 @@ function setupIPC(): void {
   // renderer-triggered <a download> wouldn't be a native dialog.
   ipcMain.handle(
     'neocrawl:export-csv',
-    async (_event, rows: CrawlRow[], columns: string[]): Promise<string | null> => {
+    async (_event, rows: CrawlRow[], columns: string[], fileName: unknown): Promise<string | null> => {
       if (!mainWindow) return null
       const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
         title: 'Export CSV',
-        defaultPath: 'neocrawl.csv',
+        defaultPath: csvDefaultName(fileName),
         filters: [{ name: 'CSV', extensions: ['csv'] }]
       })
       if (canceled || !filePath) return null

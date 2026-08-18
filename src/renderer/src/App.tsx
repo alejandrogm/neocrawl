@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
+import { Architecture } from './components/Architecture'
 import { CrawlStats } from './components/CrawlStats'
+import { CrawlTabs } from './components/CrawlTabs'
 import { DetailDock } from './components/DetailDock'
 import { Grid } from './components/Grid'
 import { Library } from './components/Library'
@@ -8,19 +10,19 @@ import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
 import { handleMenuCommand, handleShortcut } from './lib/commands'
 import { getThemePref, watchSystemTheme } from './lib/theme'
-import { useStore } from './store'
+import { useArchitecture } from './lib/ui-flags'
+import { DEFAULT_CRAWL_ID, useActive, useStore } from './store'
 
 export function App() {
-  const mergeRows = useStore((s) => s.mergeRows)
-  const setProgress = useStore((s) => s.setProgress)
-  const setStatus = useStore((s) => s.setStatus)
-  const setSettings = useStore((s) => s.setSettings)
-  const error = useStore((s) => s.error)
+  const error = useActive((c) => c.error)
+  const view = useActive((c) => c.view)
+  const architecture = useArchitecture()
   const setError = useStore((s) => s.setError)
-  const view = useStore((s) => s.view)
 
   useEffect(() => {
-    const crawlId = useStore.getState().crawlId
+    if (!window.neocrawl) return
+    const { mergeRows, setProgress, setStatus, setError, setSettings, setFilePath } =
+      useStore.getState()
     void window.neocrawl
       .getSettings()
       .then((s) => {
@@ -30,33 +32,39 @@ export function App() {
         setError(err instanceof Error ? err.message : 'Could not load settings')
       })
     void window.neocrawl
-      .getRows(crawlId)
+      .getRows(DEFAULT_CRAWL_ID)
       .then((rows) => {
-        if (rows.length) mergeRows(rows)
+        if (rows.length) mergeRows(DEFAULT_CRAWL_ID, rows)
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Could not load crawl rows')
+        setError(err instanceof Error ? err.message : 'Could not load crawl rows', DEFAULT_CRAWL_ID)
       })
+    void window.neocrawl.listCrawls().then((lib) => {
+      const { crawls } = useStore.getState()
+      for (const o of lib.open) {
+        if (crawls[o.crawlId]) setFilePath(o.path, o.crawlId)
+      }
+    }).catch(() => {})
+    // Route by payload id, never by the visible tab — a background crawl
+    // must keep accumulating rows while another tab is in front.
     const offRows = window.neocrawl.onRows((payload) => {
-      if (payload.crawlId !== useStore.getState().crawlId) return
-      mergeRows(payload.rows)
+      mergeRows(payload.crawlId, payload.rows)
     })
     const offProgress = window.neocrawl.onProgress((p) => {
-      if (p.crawlId !== useStore.getState().crawlId) return
-      setProgress(p)
+      const { crawlId, crawled, queued, total, rate } = p
+      setProgress({ crawled, queued, total, rate }, crawlId)
     })
     const offDone = window.neocrawl.onDone((r) => {
-      if (r.crawlId !== useStore.getState().crawlId) return
-      setStatus('done')
+      setStatus('done', r.crawlId)
     })
     const offError = window.neocrawl.onError((payload) => {
-      if (payload.crawlId !== useStore.getState().crawlId) return
-      setError(payload.message)
+      setStatus('error', payload.crawlId)
+      setError(payload.message, payload.crawlId)
     })
     const offMenu = window.neocrawl.onMenu(handleMenuCommand)
     const offTheme = watchSystemTheme()
     const onKey = (e: KeyboardEvent): void => handleShortcut(e)
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
     return () => {
       offRows()
       offProgress()
@@ -64,12 +72,13 @@ export function App() {
       offError()
       offMenu()
       offTheme()
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, true)
     }
-  }, [mergeRows, setProgress, setStatus, setSettings, setError])
+  }, [])
 
   return (
     <div className="app-root">
+      <CrawlTabs />
       <Toolbar />
       <CrawlStats />
       {error ? (
@@ -85,6 +94,11 @@ export function App() {
         <main className="content">
           {view === 'library' ? (
             <Library />
+          ) : architecture ? (
+            <>
+              <Architecture />
+              <DetailDock />
+            </>
           ) : (
             <>
               <Grid />

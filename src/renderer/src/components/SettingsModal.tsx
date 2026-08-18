@@ -5,6 +5,33 @@ import { applyTheme, getThemePref, type ThemePref } from '../lib/theme'
 import { DEFAULT_SETTINGS, useStore } from '../store'
 import type { Settings } from '../types'
 
+const UA_CUSTOM = '__custom__'
+
+// Chrome/Safari versions in these strings age; bump the major when it starts to look stale.
+const UA_PRESETS: { label: string; ua: string }[] = [
+  { label: 'neocrawl (default)', ua: DEFAULT_SETTINGS.userAgent },
+  {
+    label: 'Googlebot smartphone',
+    ua: 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+  },
+  {
+    label: 'Googlebot desktop',
+    ua: 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/152.0.0.0 Safari/537.36'
+  },
+  {
+    label: 'Chrome (macOS)',
+    ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36'
+  },
+  {
+    label: 'Safari (iPhone)',
+    ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1'
+  },
+  {
+    label: 'Bingbot',
+    ua: 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/152.0.0.0 Safari/537.36'
+  }
+]
+
 function num(raw: string, fallback: number): number {
   const n = Number(raw)
   return Number.isFinite(n) ? n : fallback
@@ -72,6 +99,8 @@ export function SettingsModal() {
       maxUrls: Math.max(1, Math.round(num(String(draft.maxUrls), DEFAULT_SETTINGS.maxUrls))),
       maxDepth: maxDepth.trim() === '' ? null : Math.max(0, Math.round(num(maxDepth, 0))),
       userAgent: draft.userAgent.trim() || DEFAULT_SETTINGS.userAgent,
+      customSitemap: draft.customSitemap.trim(),
+      crawlSitemapOnly: draft.crawlSitemaps ? draft.crawlSitemapOnly : false,
       theme: themePref
     }
     try {
@@ -176,6 +205,27 @@ export function SettingsModal() {
                 </div>
               </div>
               <div className="fg">
+                <label className="flabel" htmlFor="set-ua-preset">
+                  User-Agent preset
+                </label>
+                <select
+                  id="set-ua-preset"
+                  className="finput"
+                  value={UA_PRESETS.find((p) => p.ua === draft.userAgent)?.ua ?? UA_CUSTOM}
+                  onChange={(e) => {
+                    if (e.target.value === UA_CUSTOM) return
+                    patch({ userAgent: e.target.value })
+                  }}
+                >
+                  <option value={UA_CUSTOM} disabled hidden>
+                    Custom
+                  </option>
+                  {UA_PRESETS.map((p) => (
+                    <option key={p.label} value={p.ua}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
                 <label className="flabel" htmlFor="set-ua">
                   User-Agent
                 </label>
@@ -202,6 +252,31 @@ export function SettingsModal() {
                 label="Crawl subdomains"
                 checked={draft.crawlSubdomains}
                 onChange={(v) => patch({ crawlSubdomains: v })}
+              />
+              <ToggleRow
+                label="Crawl XML sitemaps"
+                checked={draft.crawlSitemaps}
+                onChange={(v) => patch({ crawlSitemaps: v })}
+              />
+              <div className={draft.crawlSitemaps ? 'fg' : 'fg disabled'}>
+                <label className="flabel" htmlFor="set-custom-sitemap">
+                  Custom sitemap URL
+                </label>
+                <input
+                  id="set-custom-sitemap"
+                  className="finput"
+                  placeholder="https://example.com/sitemap.xml"
+                  value={draft.customSitemap}
+                  disabled={!draft.crawlSitemaps}
+                  onChange={(e) => patch({ customSitemap: e.target.value })}
+                />
+                <div className="fhint">Leave empty to use robots.txt Sitemap: or /sitemap.xml</div>
+              </div>
+              <ToggleRow
+                label="Crawl sitemap only"
+                checked={draft.crawlSitemapOnly}
+                onChange={(v) => patch({ crawlSitemapOnly: v })}
+                disabled={!draft.crawlSitemaps}
               />
               <ToggleRow
                 label="Follow internal nofollow"

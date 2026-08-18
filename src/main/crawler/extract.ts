@@ -46,6 +46,14 @@ function skipHref(href: string): boolean {
   return false
 }
 
+function isDataHref(href: string): boolean {
+  return href.trim().toLowerCase().startsWith('data:')
+}
+
+function firstSrcsetUrl(srcset: string): string {
+  return srcset.trim().split(/\s+/)[0] ?? ''
+}
+
 function resolveHref(href: string, baseUrl: string): string | null {
   try {
     const u = new URL(href.trim(), baseUrl)
@@ -137,15 +145,30 @@ export function extractHtml(html: string, pageUrl: string): Extracted {
     })
   })
 
-  $('img[src]').each((_, el) => {
+  const seenImg = new Set<string>()
+  const pushImg = (href: string, alt: string): void => {
+    if (!href || isDataHref(href) || skipHref(href)) return
+    const resolved = resolveHref(href, baseUrl)
+    if (!resolved || seenImg.has(resolved)) return
+    seenImg.add(resolved)
+    links.push({ href: resolved, anchor: '', alt, rel: '', type: 'img', nofollow: false })
+  }
+
+  $('img').each((_, el) => {
     const $el = $(el)
-    push(attr($el, 'src'), {
-      anchor: '',
-      alt: attr($el, 'alt'),
-      rel: '',
-      type: 'img',
-      nofollow: false
-    })
+    const href =
+      [attr($el, 'data-src'), firstSrcsetUrl(attr($el, 'srcset') || attr($el, 'data-srcset')), attr($el, 'src')].find(
+        (c) => c && !isDataHref(c)
+      ) ?? ''
+    pushImg(href, attr($el, 'alt'))
+  })
+
+  $('picture source').each((_, el) => {
+    const $el = $(el)
+    pushImg(
+      firstSrcsetUrl(attr($el, 'srcset') || attr($el, 'data-srcset')),
+      attr($el.siblings('img').first(), 'alt')
+    )
   })
 
   $('script[src]').each((_, el) => {

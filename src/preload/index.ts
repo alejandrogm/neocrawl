@@ -4,13 +4,14 @@ const api = {
   start: (crawlId: string, config: unknown) => ipcRenderer.invoke('neocrawl:start', crawlId, config),
   pause: (crawlId: string) => ipcRenderer.invoke('neocrawl:pause', crawlId),
   resume: (crawlId: string) => ipcRenderer.invoke('neocrawl:resume', crawlId),
+  fix429: (crawlId: string) => ipcRenderer.invoke('neocrawl:fix-429', crawlId),
   stop: (crawlId: string) => ipcRenderer.invoke('neocrawl:stop', crawlId),
   clear: (crawlId: string) => ipcRenderer.invoke('neocrawl:clear', crawlId),
   close: (crawlId: string) => ipcRenderer.invoke('neocrawl:close', crawlId),
   getRows: (crawlId: string) => ipcRenderer.invoke('neocrawl:get-rows', crawlId),
   getLinks: (crawlId: string, url: string) => ipcRenderer.invoke('neocrawl:get-links', crawlId, url),
-  exportCsv: (rows: unknown, columns: string[]) =>
-    ipcRenderer.invoke('neocrawl:export-csv', rows, columns),
+  exportCsv: (rows: unknown, columns: string[], fileName: string) =>
+    ipcRenderer.invoke('neocrawl:export-csv', rows, columns, fileName),
   saveCrawl: (crawlId: string) => ipcRenderer.invoke('neocrawl:save-crawl', crawlId),
   openCrawl: (crawlId: string) => ipcRenderer.invoke('neocrawl:open-crawl', crawlId),
   listCrawls: () => ipcRenderer.invoke('neocrawl:list-crawls'),
