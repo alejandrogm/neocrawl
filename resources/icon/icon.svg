@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26262B"/>
+      <stop offset="1" stop-color="#09090B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <!-- Crawl tree: one root fanning out to three pages, one of them still being
+       discovered (the green node). Reads as a site graph at 32px. -->
+  <g stroke="#E6EDF3" stroke-width="34" stroke-linecap="round" fill="none" opacity="0.92">
+    <path d="M336 330 L336 694"/>
+    <path d="M336 512 L616 512"/>
+    <path d="M336 694 L616 694"/>
+    <path d="M336 330 L616 330"/>
+  </g>
+  <circle cx="336" cy="330" r="74" fill="#E6EDF3"/>
+  <circle cx="676" cy="330" r="54" fill="#E6EDF3"/>
+  <circle cx="676" cy="512" r="54" fill="#E6EDF3"/>
+  <circle cx="676" cy="694" r="54" fill="#22C55E"/>
+</svg>

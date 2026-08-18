@@ -1,15 +1,21 @@
 {
   "name": "neocrawl",
   "version": "0.1.0",
-  "description": "A desktop SEO crawler — Screaming Frog, rebuilt",
+  "description": "A desktop SEO crawler \u2014 Screaming Frog, rebuilt",
   "main": "./out/main/index.js",
-  "author": { "name": "neocrawl" },
+  "author": {
+    "name": "neocrawl"
+  },
   "license": "MIT",
   "build": {
     "appId": "app.neocrawl",
     "productName": "neocrawl",
-    "mac": { "icon": "resources/icon/dock.png" },
-    "win": { "icon": "resources/icon/dock.png" }
+    "mac": {
+      "icon": "resources/icon/icon.icns"
+    },
+    "win": {
+      "icon": "resources/icon/dock.png"
+    }
   },
   "scripts": {
     "dev": "electron-vite dev",

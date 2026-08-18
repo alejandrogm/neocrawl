@@ -99,6 +99,9 @@ export class Crawler {
   private inFlight = 0
   private startedAt = 0
   private startUrl = ''
+  // Every URL in the start URL's own redirect chain. Membership is what lets a
+  // hop move the crawl's scope host; a link found on a page never can.
+  private startChain = new Set<string>()
   private config: CrawlConfig | null = null
   private hooks: CrawlHooks | null = null
   private frontier = new Frontier()
@@ -119,6 +122,7 @@ export class Crawler {
     this.config = config
     this.hooks = hooks
     this.startUrl = startUrl
+    this.startChain = new Set([startUrl])
     this.startedAt = Date.now()
     this.frontier.enqueue(startUrl, 0, '', config.maxUrls, config.maxDepth)
     this.ensureTimer()
@@ -173,6 +177,7 @@ export class Crawler {
     this.stopTimer()
     this.config = { ...snapshot.config }
     this.startUrl = snapshot.config.startUrl
+    this.startChain = new Set([snapshot.config.startUrl])
     this.links = snapshot.links.map((l) => ({ ...l }))
     for (const row of snapshot.rows) this.rows.set(row.address, { ...row })
   }
@@ -187,6 +192,7 @@ export class Crawler {
     this.config = null
     this.hooks = null
     this.startUrl = ''
+    this.startChain = new Set()
   }
 
   private ensureTimer(): void {
@@ -380,6 +386,18 @@ export class Crawler {
 
     this.rows.set(item.url, row)
     this.emitRow(row)
+
+    // A start URL that redirects hands the crawl a new home: `candidleap.com`
+    // 301s to `www.candidleap.com`, and the site the user asked for is the one
+    // their URL actually lands on, not the one they typed. So a hop in the
+    // start URL's own chain moves the scope host with it — otherwise the whole
+    // crawl is a single External row and nothing gets crawled. Only the start
+    // chain can do this, and only for a few hops, so a redirect loop can't drag
+    // scope across the web.
+    if (internal && row.redirectUrl && this.startChain.has(item.url) && this.startChain.size <= 5) {
+      this.startChain.add(row.redirectUrl)
+      this.startUrl = row.redirectUrl
+    }
 
     // Redirect hops are recorded as their own rows; same depth so maxDepth 0
     // still follows the start URL's redirect onto the destination page.

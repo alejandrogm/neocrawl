@@ -13,6 +13,10 @@ declare const __BUILD_ID__: string
 
 app.setName('neocrawl')
 
+// Packaged builds take their icon from electron-builder; in dev the app is
+// literally Electron.app, so the dock keeps its icon unless we set one here.
+const ICON = join(__dirname, '../../resources/icon/dock.png')
+
 const DEFAULT_SETTINGS: Settings = {
   concurrency: 5,
   timeout: 20,
@@ -76,6 +80,7 @@ function createWindow(): void {
     show: false,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 18 },
+    icon: ICON,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -186,6 +191,7 @@ function setupIPC(): void {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin') app.dock?.setIcon(ICON)
   console.log(`[neocrawl] main build ${__BUILD_ID__}`)
   electronApp.setAppUserModelId('app.neocrawl')
   app.on('browser-window-created', (_, window) => {
