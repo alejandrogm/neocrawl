@@ -1,3 +1,4 @@
+import { createCrawlDb, newCrawlPath, openCrawlDb, type CrawlDb } from '../store/db'
 import { extractHtml, decodeBody, isHtmlContentType, type DiscoveredLink } from './extract'
 import { fetchUrl } from './fetcher'
 import { classifyIndexability } from './indexability'
@@ -108,10 +109,12 @@ export class Crawler {
   private rows = new Map<string, CrawlRow>()
   private links: Link[] = []
   private pendingRows: CrawlRow[] = []
+  private pendingLinks: Link[] = []
+  private store: CrawlDb | null = null
   private timer: ReturnType<typeof setInterval> | null = null
   private gate = new HostGate()
 
-  start(config: CrawlConfig, hooks: CrawlHooks): void {
+  start(config: CrawlConfig, hooks: CrawlHooks, crawlsDir: string): void {
     const startUrl = ensureStartUrl(config.startUrl)
     this.stopped = true
     this.gen += 1
@@ -124,6 +127,11 @@ export class Crawler {
     this.startUrl = startUrl
     this.startChain = new Set([startUrl])
     this.startedAt = Date.now()
+    this.store = createCrawlDb(newCrawlPath(crawlsDir, startUrl), {
+      startUrl,
+      config,
+      startedAt: this.startedAt
+    })
     this.frontier.enqueue(startUrl, 0, '', config.maxUrls, config.maxDepth)
     this.ensureTimer()
     void this.run(gen)
@@ -160,33 +168,49 @@ export class Crawler {
     return { inlinks, outlinks }
   }
 
-  getSnapshot(): CrawlSnapshot | null {
-    if (!this.config) return null
-    return {
-      rows: this.getRows(),
-      links: this.links.map((l) => ({ ...l })),
-      config: { ...this.config }
-    }
+  getDbPath(): string | null {
+    return this.store?.path ?? null
   }
 
-  loadSnapshot(snapshot: CrawlSnapshot): void {
+  copyTo(dest: string): void {
+    if (!this.store) throw new Error('Nothing to save — crawl a site first')
+    this.store.copyTo(dest)
+  }
+
+  openFile(path: string): CrawlSnapshot {
     this.stopped = true
     this.paused = false
     this.gen += 1
     this.resetState()
     this.stopTimer()
-    this.config = { ...snapshot.config }
-    this.startUrl = snapshot.config.startUrl
-    this.startChain = new Set([snapshot.config.startUrl])
-    this.links = snapshot.links.map((l) => ({ ...l }))
-    for (const row of snapshot.rows) this.rows.set(row.address, { ...row })
+    const store = openCrawlDb(path)
+    try {
+      const snapshot = store.load()
+      this.store = store
+      this.config = { ...snapshot.config }
+      this.startUrl = snapshot.config.startUrl
+      this.startChain = new Set([snapshot.config.startUrl])
+      this.links = snapshot.links.map((l) => ({ ...l }))
+      for (const row of snapshot.rows) this.rows.set(row.address, { ...row })
+      return snapshot
+    } catch (err) {
+      store.close()
+      throw err
+    }
+  }
+
+  private closeStore(): void {
+    this.store?.close()
+    this.store = null
   }
 
   private resetState(): void {
+    this.closeStore()
     this.frontier.reset()
     this.rows.clear()
     this.links = []
     this.pendingRows = []
+    this.pendingLinks = []
     this.inFlight = 0
     this.gate = new HostGate()
     this.config = null
@@ -208,8 +232,16 @@ export class Crawler {
   }
 
   private flush(): void {
-    if (this.pendingRows.length) {
-      this.hooks?.onRows(this.pendingRows)
+    // Persistence rides the same 200 ms flush that already batches rows to the
+    // renderer. A second timer would only add a second fsync cadence.
+    const rows = this.pendingRows
+    const links = this.pendingLinks
+    if (this.store && (rows.length || links.length)) {
+      this.store.writeBatch(rows, links, this.rows.size)
+    }
+    this.pendingLinks = []
+    if (rows.length) {
+      this.hooks?.onRows(rows)
       this.pendingRows = []
     }
     this.hooks?.onProgress(this.progress())
@@ -410,14 +442,16 @@ export class Crawler {
     for (const d of discovered) {
       const to = normaliseUrl(d.href, item.url)
       if (!to) continue
-      this.links.push({
+      const link: Link = {
         from: item.url,
         to,
         anchor: d.anchor,
         alt: d.alt,
         rel: d.rel,
         type: d.type
-      })
+      }
+      this.links.push(link)
+      this.pendingLinks.push(link)
 
       let follow = true
       if (d.type === 'img' && !config.checkImages) follow = false
@@ -470,8 +504,14 @@ export class Crawler {
     this.stopped = true
     this.recomputeLinkCounts()
     this.stopTimer()
+    const leftoverLinks = this.pendingLinks
     this.pendingRows = []
+    this.pendingLinks = []
     const snapshot = this.getRows()
+    if (this.store) {
+      this.store.writeBatch(snapshot, leftoverLinks, snapshot.length)
+      this.store.finish(Date.now(), snapshot.length)
+    }
     if (snapshot.length) this.hooks?.onRows(snapshot)
     this.hooks?.onProgress(this.progress())
     this.hooks?.onDone({

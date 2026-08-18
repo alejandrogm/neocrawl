@@ -1,13 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'path'
+import { writeFile } from 'node:fs/promises'
+import { basename, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
 import { toCsv } from '../renderer/src/lib/csv'
 import { Crawler } from './crawler'
 import { createAppMenu, type MenuCommand } from './menu'
-import { parseSettings, parseSnapshot } from './snapshot'
-import type { CrawlConfig, CrawlRow, CrawlSnapshot, Settings } from './crawler/types'
+import { parseSettings } from './snapshot'
+import type { CrawlConfig, CrawlRow, Settings } from './crawler/types'
 
 declare const __BUILD_ID__: string
 
@@ -107,12 +107,16 @@ function createWindow(): void {
 
 function setupIPC(): void {
   ipcMain.handle('neocrawl:start', (_event, config: CrawlConfig) => {
-    crawler.start(config, {
-      onRows: (rows) => send('neocrawl:rows', rows),
-      onProgress: (p) => send('neocrawl:progress', p),
-      onDone: (r) => send('neocrawl:done', r),
-      onError: (message) => send('neocrawl:error', message)
-    })
+    crawler.start(
+      config,
+      {
+        onRows: (rows) => send('neocrawl:rows', rows),
+        onProgress: (p) => send('neocrawl:progress', p),
+        onDone: (r) => send('neocrawl:done', r),
+        onError: (message) => send('neocrawl:error', message)
+      },
+      join(app.getPath('userData'), 'crawls')
+    )
   })
   ipcMain.handle('neocrawl:pause', () => crawler.pause())
   ipcMain.handle('neocrawl:resume', () => crawler.resume())
@@ -142,16 +146,16 @@ function setupIPC(): void {
   )
   ipcMain.handle('neocrawl:save-crawl', async (): Promise<string | null> => {
     if (!mainWindow) return null
-    const snapshot = crawler.getSnapshot()
-    if (!snapshot) throw new Error('Nothing to save — crawl a site first')
+    const source = crawler.getDbPath()
+    if (!source) throw new Error('Nothing to save — crawl a site first')
     const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
       title: 'Save Crawl',
-      defaultPath: 'crawl.neocrawl',
+      defaultPath: basename(source),
       filters: [{ name: 'neocrawl', extensions: ['neocrawl'] }]
     })
     if (canceled || !filePath) return null
     try {
-      await writeFile(filePath, JSON.stringify(snapshot, null, 2), 'utf8')
+      crawler.copyTo(filePath)
     } catch (err) {
       throw new Error(`Could not save crawl: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -165,14 +169,11 @@ function setupIPC(): void {
       filters: [{ name: 'neocrawl', extensions: ['neocrawl', 'json'] }]
     })
     if (canceled || !filePaths[0]) return null
-    let snapshot: CrawlSnapshot
     try {
-      snapshot = parseSnapshot(await readFile(filePaths[0], 'utf8'))
+      return crawler.openFile(filePaths[0])
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Could not open crawl')
     }
-    crawler.loadSnapshot(snapshot)
-    return snapshot
   })
   ipcMain.handle('neocrawl:get-settings', (): Settings => {
     try {
