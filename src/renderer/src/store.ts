@@ -51,6 +51,7 @@ interface AppState {
   sortDir: 'asc' | 'desc'
   progress: CrawlProgress
   settings: Settings
+  settingsOpen: boolean
   error: string | null
   setUrl: (url: string) => void
   setTab: (tab: TabId) => void
@@ -61,8 +62,10 @@ interface AppState {
   setProgress: (progress: CrawlProgress) => void
   setError: (error: string | null) => void
   setSettings: (settings: Settings) => void
+  setSettingsOpen: (open: boolean) => void
   setSort: (key: string) => void
   mergeRows: (batch: CrawlRow[]) => void
+  setRows: (rows: CrawlRow[]) => void
   resetCrawl: () => void
 }
 
@@ -78,6 +81,7 @@ export const useStore = create<AppState>((set) => ({
   sortDir: 'asc',
   progress: ZERO_PROGRESS,
   settings: DEFAULT_SETTINGS,
+  settingsOpen: false,
   error: null,
   setUrl: (url) => set({ url }),
   setTab: (tab) => set({ tab, filter: 'all' }),
@@ -88,6 +92,7 @@ export const useStore = create<AppState>((set) => ({
   setProgress: (progress) => set({ progress }),
   setError: (error) => set({ error }),
   setSettings: (settings) => set({ settings }),
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setSort: (key) =>
     set((s) => ({
       sortKey: key,
@@ -102,6 +107,7 @@ export const useStore = create<AppState>((set) => ({
       for (const row of batch) map.set(row.address, row)
       return { rows: [...map.values()] }
     }),
+  setRows: (rows) => set({ rows }),
   resetCrawl: () =>
     set({
       rows: [],

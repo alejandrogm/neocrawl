@@ -1,34 +1,17 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { writeFile } from 'node:fs/promises'
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
 import { toCsv } from '../renderer/src/lib/csv'
 import { Crawler } from './crawler'
-import type { CrawlConfig, CrawlRow } from './crawler/types'
+import { createAppMenu, type MenuCommand } from './menu'
+import { parseSettings, parseSnapshot } from './snapshot'
+import type { CrawlConfig, CrawlRow, Settings } from './crawler/types'
 
 declare const __BUILD_ID__: string
 
 app.setName('neocrawl')
-
-type ThemePref = 'light' | 'dark' | 'system'
-
-interface Settings {
-  concurrency: number
-  timeout: number
-  userAgent: string
-  maxUrls: number
-  maxDepth: number | null
-  respectRobots: boolean
-  respectNofollow: boolean
-  crawlSubdomains: boolean
-  followInternalNofollow: boolean
-  followExternalNofollow: boolean
-  checkImages: boolean
-  checkCss: boolean
-  checkJs: boolean
-  theme: ThemePref
-}
 
 const DEFAULT_SETTINGS: Settings = {
   concurrency: 5,
@@ -56,6 +39,10 @@ const crawler = new Crawler()
 
 function send(channel: 'neocrawl:rows' | 'neocrawl:progress' | 'neocrawl:done', payload: unknown): void {
   mainWindow?.webContents.send(channel, payload)
+}
+
+function sendMenu(command: MenuCommand): void {
+  mainWindow?.webContents.send('neocrawl:menu', command)
 }
 
 // Only hand web/mail URLs to the OS. Renderer-influenced links must never
@@ -140,11 +127,40 @@ function setupIPC(): void {
       return filePath
     }
   )
-  ipcMain.handle('neocrawl:save-crawl', () => null)
-  ipcMain.handle('neocrawl:open-crawl', () => null)
-  ipcMain.handle('neocrawl:get-settings', () => store.get('settings'))
-  ipcMain.handle('neocrawl:set-settings', (_event, s: Settings) => {
-    store.set('settings', s)
+  ipcMain.handle('neocrawl:save-crawl', async (): Promise<string | null> => {
+    if (!mainWindow) return null
+    const snapshot = crawler.getSnapshot()
+    if (!snapshot) return null
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Crawl',
+      defaultPath: 'crawl.neocrawl',
+      filters: [{ name: 'neocrawl', extensions: ['neocrawl'] }]
+    })
+    if (canceled || !filePath) return null
+    await writeFile(filePath, JSON.stringify(snapshot, null, 2), 'utf8')
+    return filePath
+  })
+  ipcMain.handle('neocrawl:open-crawl', async () => {
+    if (!mainWindow) return null
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: 'Open Crawl',
+      properties: ['openFile'],
+      filters: [{ name: 'neocrawl', extensions: ['neocrawl', 'json'] }]
+    })
+    if (canceled || !filePaths[0]) return null
+    const snapshot = parseSnapshot(await readFile(filePaths[0], 'utf8'))
+    crawler.loadSnapshot(snapshot)
+    return snapshot
+  })
+  ipcMain.handle('neocrawl:get-settings', (): Settings => {
+    try {
+      return parseSettings({ ...DEFAULT_SETTINGS, ...store.get('settings') })
+    } catch {
+      return DEFAULT_SETTINGS
+    }
+  })
+  ipcMain.handle('neocrawl:set-settings', (_event, s: unknown) => {
+    store.set('settings', parseSettings(s))
   })
 }
 
@@ -155,6 +171,7 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
+  Menu.setApplicationMenu(createAppMenu(sendMenu))
   setupIPC()
   createWindow()
 

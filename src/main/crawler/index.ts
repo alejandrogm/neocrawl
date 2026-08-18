@@ -3,7 +3,7 @@ import { fetchUrl } from './fetcher'
 import { classifyIndexability } from './indexability'
 import { Frontier, inScope, normaliseUrl, type FrontierItem } from './queue'
 import { RobotsCache } from './robots'
-import type { CrawlConfig, CrawlProgress, CrawlResult, CrawlRow, Link } from './types'
+import type { CrawlConfig, CrawlProgress, CrawlResult, CrawlRow, CrawlSnapshot, Link } from './types'
 
 export type CrawlHooks = {
   onRows: (rows: CrawlRow[]) => void
@@ -153,6 +153,27 @@ export class Crawler {
     const inlinks = this.links.filter((l) => l.to === url)
     const outlinks = this.links.filter((l) => l.from === url)
     return { inlinks, outlinks }
+  }
+
+  getSnapshot(): CrawlSnapshot | null {
+    if (!this.config) return null
+    return {
+      rows: this.getRows(),
+      links: this.links.map((l) => ({ ...l })),
+      config: { ...this.config }
+    }
+  }
+
+  loadSnapshot(snapshot: CrawlSnapshot): void {
+    this.stopped = true
+    this.paused = false
+    this.gen += 1
+    this.resetState()
+    this.stopTimer()
+    this.config = { ...snapshot.config }
+    this.startUrl = snapshot.config.startUrl
+    this.links = snapshot.links.map((l) => ({ ...l }))
+    for (const row of snapshot.rows) this.rows.set(row.address, { ...row })
   }
 
   private resetState(): void {

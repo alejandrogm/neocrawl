@@ -1,14 +1,9 @@
 import ReactDOM from 'react-dom/client'
 import { App } from './App'
+import { applyTheme, getThemePref } from './lib/theme'
 import './styles/main.css'
 
-const themePref = localStorage.getItem('neocrawl:themePref') ?? 'system'
-const resolvedTheme =
-  themePref === 'dark' ||
-  (themePref === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
-    ? 'dark'
-    : 'light'
-document.documentElement.dataset.theme = resolvedTheme
+applyTheme(getThemePref())
 
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement)
 // StrictMode is omitted: its dev-only double-invoke of effects would start a

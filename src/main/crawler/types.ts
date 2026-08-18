@@ -3,5 +3,7 @@ export type {
   CrawlProgress,
   CrawlResult,
   CrawlRow,
-  Link
+  CrawlSnapshot,
+  Link,
+  Settings
 } from '../../renderer/src/types'
