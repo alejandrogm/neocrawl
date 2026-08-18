@@ -7,13 +7,17 @@ export interface CrawlRow {
   indexabilityStatus: string
   title: string
   titleLength: number
+  titleCount: number
   metaDescription: string
   metaDescriptionLength: number
+  metaDescriptionCount: number
   metaKeywords: string
   h1: string
   h1Length: number
+  h1Count: number
   h2_1: string
   h2_2: string
+  hasNofollowLinks: boolean
   metaRobots: string
   xRobotsTag: string
   canonical: string
@@ -138,3 +142,4 @@ export type FilterId =
   | 'follow'
   | 'nofollow'
   | 'nofollow-links'
+  | `depth-${number}`

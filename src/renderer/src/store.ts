@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { CrawlProgress, CrawlRow, FilterId, Settings, TabId } from './types'
+import type { CrawlConfig, CrawlProgress, CrawlRow, FilterId, Settings, TabId } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   concurrency: 5,
@@ -16,6 +16,27 @@ export const DEFAULT_SETTINGS: Settings = {
   checkCss: true,
   checkJs: true,
   theme: 'system'
+}
+
+const ZERO_PROGRESS: CrawlProgress = { crawled: 0, queued: 0, total: 0, rate: 0 }
+
+export function toCrawlConfig(startUrl: string, s: Settings): CrawlConfig {
+  return {
+    startUrl,
+    concurrency: s.concurrency,
+    timeout: s.timeout,
+    userAgent: s.userAgent,
+    maxUrls: s.maxUrls,
+    maxDepth: s.maxDepth,
+    respectRobots: s.respectRobots,
+    respectNofollow: s.respectNofollow,
+    crawlSubdomains: s.crawlSubdomains,
+    followInternalNofollow: s.followInternalNofollow,
+    followExternalNofollow: s.followExternalNofollow,
+    checkImages: s.checkImages,
+    checkCss: s.checkCss,
+    checkJs: s.checkJs
+  }
 }
 
 interface AppState {
@@ -36,6 +57,13 @@ interface AppState {
   setFilter: (filter: FilterId) => void
   setSearch: (search: string) => void
   setSelectedUrl: (url: string | null) => void
+  setStatus: (status: AppState['status']) => void
+  setProgress: (progress: CrawlProgress) => void
+  setError: (error: string | null) => void
+  setSettings: (settings: Settings) => void
+  setSort: (key: string) => void
+  mergeRows: (batch: CrawlRow[]) => void
+  resetCrawl: () => void
 }
 
 export const useStore = create<AppState>((set) => ({
@@ -48,12 +76,37 @@ export const useStore = create<AppState>((set) => ({
   search: '',
   sortKey: 'address',
   sortDir: 'asc',
-  progress: { crawled: 0, queued: 0, total: 0, rate: 0 },
+  progress: ZERO_PROGRESS,
   settings: DEFAULT_SETTINGS,
   error: null,
   setUrl: (url) => set({ url }),
   setTab: (tab) => set({ tab, filter: 'all' }),
   setFilter: (filter) => set({ filter }),
   setSearch: (search) => set({ search }),
-  setSelectedUrl: (selectedUrl) => set({ selectedUrl })
+  setSelectedUrl: (selectedUrl) => set({ selectedUrl }),
+  setStatus: (status) => set({ status }),
+  setProgress: (progress) => set({ progress }),
+  setError: (error) => set({ error }),
+  setSettings: (settings) => set({ settings }),
+  setSort: (key) =>
+    set((s) => ({
+      sortKey: key,
+      sortDir: s.sortKey === key && s.sortDir === 'asc' ? 'desc' : 'asc'
+    })),
+  // Upsert by address: live batches are deltas, and the done snapshot
+  // resends every row with recomputed inlink counts.
+  mergeRows: (batch) =>
+    set((s) => {
+      if (batch.length === 0) return s
+      const map = new Map(s.rows.map((r) => [r.address, r]))
+      for (const row of batch) map.set(row.address, row)
+      return { rows: [...map.values()] }
+    }),
+  resetCrawl: () =>
+    set({
+      rows: [],
+      selectedUrl: null,
+      progress: ZERO_PROGRESS,
+      error: null
+    })
 }))

@@ -53,13 +53,17 @@ function blankRow(address: string): CrawlRow {
     indexabilityStatus: '',
     title: '',
     titleLength: 0,
+    titleCount: 0,
     metaDescription: '',
     metaDescriptionLength: 0,
+    metaDescriptionCount: 0,
     metaKeywords: '',
     h1: '',
     h1Length: 0,
+    h1Count: 0,
     h2_1: '',
     h2_2: '',
+    hasNofollowLinks: false,
     metaRobots: '',
     xRobotsTag: '',
     canonical: '',
@@ -298,16 +302,20 @@ export class Crawler {
       const extracted = extractHtml(decodeBody(result.body, result.contentType), item.url)
       row.title = extracted.title
       row.titleLength = extracted.title.length
+      row.titleCount = extracted.titleCount
       row.metaDescription = extracted.metaDescription
       row.metaDescriptionLength = extracted.metaDescription.length
+      row.metaDescriptionCount = extracted.metaDescriptionCount
       row.metaKeywords = extracted.metaKeywords
       row.h1 = extracted.h1
       row.h1Length = extracted.h1.length
+      row.h1Count = extracted.h1Count
       row.h2_1 = extracted.h2_1
       row.h2_2 = extracted.h2_2
       row.metaRobots = extracted.metaRobots
       row.canonical = extracted.canonical
       row.wordCount = extracted.wordCount
+      row.hasNofollowLinks = extracted.hasNofollowLinks
       this.recordLinks(item, extracted.links, config)
     }
 

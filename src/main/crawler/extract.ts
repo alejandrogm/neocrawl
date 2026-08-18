@@ -12,14 +12,18 @@ export interface DiscoveredLink {
 
 export interface Extracted {
   title: string
+  titleCount: number
   metaDescription: string
+  metaDescriptionCount: number
   metaKeywords: string
   h1: string
+  h1Count: number
   h2_1: string
   h2_2: string
   metaRobots: string
   canonical: string
   wordCount: number
+  hasNofollowLinks: boolean
   links: DiscoveredLink[]
 }
 
@@ -69,16 +73,20 @@ export function extractHtml(html: string, pageUrl: string): Extracted {
     }
   }
 
-  const title = collapse($('title').first().text())
-  const metaDescription = collapse(
-    $('meta[name="description" i]').first().attr('content') ?? ''
-  )
+  const $titles = $('title')
+  const titleCount = $titles.length
+  const title = collapse($titles.first().text())
+  const $descs = $('meta[name="description" i]')
+  const metaDescriptionCount = $descs.length
+  const metaDescription = collapse($descs.first().attr('content') ?? '')
   const metaKeywords = collapse($('meta[name="keywords" i]').first().attr('content') ?? '')
   const metaRobots = collapse($('meta[name="robots" i]').first().attr('content') ?? '')
   const canonicalRaw = $('link[rel="canonical" i]').first().attr('href') ?? ''
   const canonical = canonicalRaw ? (resolveHref(canonicalRaw, baseUrl) ?? canonicalRaw) : ''
 
-  const h1 = collapse($('h1').first().text())
+  const $h1s = $('h1')
+  const h1Count = $h1s.length
+  const h1 = collapse($h1s.first().text())
   const h2s = $('h2')
     .toArray()
     .slice(0, 2)
@@ -168,14 +176,18 @@ export function extractHtml(html: string, pageUrl: string): Extracted {
 
   return {
     title,
+    titleCount,
     metaDescription,
+    metaDescriptionCount,
     metaKeywords,
     h1,
+    h1Count,
     h2_1,
     h2_2,
     metaRobots,
     canonical,
     wordCount,
+    hasNofollowLinks: links.some((l) => l.type === 'ahref' && l.nofollow),
     links
   }
 }

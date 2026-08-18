@@ -269,3 +269,45 @@ html, body, #root {
   flex: 1; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 8px; color: var(--t3); font-size: 13px;
 }
+
+/* ── Toolbar icon button ── */
+.tb-icon-btn {
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: var(--radius);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--t3);
+  transition: background 0.1s, color 0.1s;
+}
+.tb-icon-btn:hover { background: var(--bg-subtle); color: var(--t1); }
+
+/* ── Sidebar nested filters ── */
+.sb-item.filter {
+  padding-left: 22px;
+  color: var(--sb-muted);
+  font-size: 12px;
+}
+.sb-item.filter.active { color: var(--sb-active-fg); }
+
+/* ── Filter row ── */
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.filter-search {
+  flex: 0 1 280px;
+  height: 28px;
+}
+
+/* Numeric headers follow the body cells so the sort caret sits on the right. */
+.grid thead th.num { text-align: right; }
