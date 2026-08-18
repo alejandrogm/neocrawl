@@ -41,6 +41,7 @@ export function Grid() {
   const setSort = useStore((s) => s.setSort)
   const setSelectedUrl = useStore((s) => s.setSelectedUrl)
   const setSearch = useStore((s) => s.setSearch)
+  const setError = useStore((s) => s.setError)
 
   const dups = useMemo(() => {
     const field = TABS[tab].dupField
@@ -59,6 +60,19 @@ export function Grid() {
   const columns = TABS[tab].columns
   const empty = visible.length === 0
 
+  async function exportCsv(): Promise<void> {
+    if (visible.length === 0) return
+    setError(null)
+    try {
+      await window.neocrawl.exportCsv(
+        visible,
+        columns.map((c) => c.key)
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   let emptyCopy = 'Enter a URL and press Start to crawl'
   if (rows.length === 0 && status === 'running') emptyCopy = 'Crawling…'
   else if (rows.length > 0) emptyCopy = 'No URLs match this view'
@@ -72,6 +86,14 @@ export function Grid() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <button
+          className="btn btn-default btn-sm"
+          type="button"
+          disabled={empty}
+          onClick={() => void exportCsv()}
+        >
+          Export
+        </button>
       </div>
       {empty ? (
         <div className="empty">{emptyCopy}</div>

@@ -4,7 +4,8 @@
     "src/main/**/*",
     "src/preload/**/*",
     "electron.vite.config.*",
-    "src/renderer/src/types.ts"
+    "src/renderer/src/types.ts",
+    "src/renderer/src/lib/csv.ts"
   ],
   "compilerOptions": {
     "composite": true,

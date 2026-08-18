@@ -1,9 +1,11 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
+import { toCsv } from '../renderer/src/lib/csv'
 import { Crawler } from './crawler'
-import type { CrawlConfig } from './crawler/types'
+import type { CrawlConfig, CrawlRow } from './crawler/types'
 
 declare const __BUILD_ID__: string
 
@@ -122,7 +124,22 @@ function setupIPC(): void {
   ipcMain.handle('neocrawl:clear', () => crawler.clear())
   ipcMain.handle('neocrawl:get-rows', () => crawler.getRows())
   ipcMain.handle('neocrawl:get-links', (_event, url: string) => crawler.getLinks(url))
-  ipcMain.handle('neocrawl:export-csv', () => null)
+  // Save dialog + write live in main: the renderer has no fs, and a
+  // renderer-triggered <a download> wouldn't be a native dialog.
+  ipcMain.handle(
+    'neocrawl:export-csv',
+    async (_event, rows: CrawlRow[], columns: string[]): Promise<string | null> => {
+      if (!mainWindow) return null
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: 'Export CSV',
+        defaultPath: 'neocrawl.csv',
+        filters: [{ name: 'CSV', extensions: ['csv'] }]
+      })
+      if (canceled || !filePath) return null
+      await writeFile(filePath, toCsv(rows, columns), 'utf8')
+      return filePath
+    }
+  )
   ipcMain.handle('neocrawl:save-crawl', () => null)
   ipcMain.handle('neocrawl:open-crawl', () => null)
   ipcMain.handle('neocrawl:get-settings', () => store.get('settings'))

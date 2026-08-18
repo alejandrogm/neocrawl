@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { CrawlStats } from './components/CrawlStats'
+import { DetailDock } from './components/DetailDock'
 import { Grid } from './components/Grid'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
@@ -34,6 +35,7 @@ export function App() {
         <Sidebar />
         <main className="content">
           <Grid />
+          <DetailDock />
         </main>
       </div>
     </div>
