@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { CrawlConfig, CrawlRow, CrawlSnapshot, Link } from '../crawler/types'
@@ -344,7 +344,26 @@ export function createCrawlDb(
   return store
 }
 
+const SQLITE_MAGIC = Buffer.from('SQLite format 3\0')
+
+function isSqliteFile(path: string): boolean {
+  const fd = openSync(path, 'r')
+  try {
+    const buf = Buffer.alloc(SQLITE_MAGIC.length)
+    const n = readSync(fd, buf, 0, buf.length, 0)
+    return n === buf.length && buf.equals(SQLITE_MAGIC)
+  } finally {
+    closeSync(fd)
+  }
+}
+
 export function openCrawlDb(path: string): CrawlDb {
   if (!existsSync(path)) throw new Error(`Could not open crawl: file not found`)
+  // node:sqlite opens for write and can clobber a text file. Reject anything
+  // that isn't a database so old JSON .neocrawl files fail closed with a
+  // message instead of a SQLITE_NOTADB crash (or a truncated file).
+  if (!isSqliteFile(path)) {
+    throw new Error('Could not open crawl: the JSON format is no longer supported')
+  }
   return new CrawlDb(path, openDatabase(path))
 }

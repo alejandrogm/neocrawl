@@ -166,7 +166,7 @@ function setupIPC(): void {
     const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
       title: 'Open Crawl',
       properties: ['openFile'],
-      filters: [{ name: 'neocrawl', extensions: ['neocrawl', 'json'] }]
+      filters: [{ name: 'neocrawl', extensions: ['neocrawl'] }]
     })
     if (canceled || !filePaths[0]) return null
     try {
