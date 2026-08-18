@@ -1,13 +1,21 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import { writeFile } from 'node:fs/promises'
-import { basename, join } from 'path'
+import { basename, join, resolve } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
 import { toCsv } from '../renderer/src/lib/csv'
 import { Crawler } from './crawler'
 import { createAppMenu, type MenuCommand } from './menu'
 import { parseSettings } from './snapshot'
-import type { CrawlConfig, CrawlRow, Settings } from './crawler/types'
+import {
+  crawlDestPath,
+  deleteCrawlFiles,
+  listCrawls,
+  renameCrawlFiles,
+  resolveLibraryPath,
+  setCrawlName
+} from './store/db'
+import type { CrawlConfig, CrawlLibrary, CrawlRow, Settings } from './crawler/types'
 
 declare const __BUILD_ID__: string
 
@@ -105,6 +113,10 @@ function createWindow(): void {
   }
 }
 
+function crawlsDir(): string {
+  return join(app.getPath('userData'), 'crawls')
+}
+
 function setupIPC(): void {
   ipcMain.handle('neocrawl:start', (_event, config: CrawlConfig) => {
     crawler.start(
@@ -115,7 +127,7 @@ function setupIPC(): void {
         onDone: (r) => send('neocrawl:done', r),
         onError: (message) => send('neocrawl:error', message)
       },
-      join(app.getPath('userData'), 'crawls')
+      crawlsDir()
     )
   })
   ipcMain.handle('neocrawl:pause', () => crawler.pause())
@@ -174,6 +186,53 @@ function setupIPC(): void {
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Could not open crawl')
     }
+  })
+  ipcMain.handle('neocrawl:list-crawls', (): CrawlLibrary => {
+    const current = crawler.getDbPath()
+    return {
+      crawls: listCrawls(crawlsDir()),
+      currentPath: current ? resolve(current) : null
+    }
+  })
+  ipcMain.handle('neocrawl:open-crawl-path', (_event, filePath: string) => {
+    try {
+      return crawler.openFile(resolveLibraryPath(crawlsDir(), filePath))
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : 'Could not open crawl')
+    }
+  })
+  ipcMain.handle('neocrawl:rename-crawl', (_event, filePath: string, name: string) => {
+    const dir = crawlsDir()
+    const from = resolveLibraryPath(dir, filePath)
+    const to = resolveLibraryPath(dir, crawlDestPath(dir, name))
+    if (from === to) return { path: from }
+    const wasOpen = crawler.isOpenPath(from)
+    if (wasOpen && crawler.isBusy()) {
+      throw new Error('Stop the crawl before renaming')
+    }
+    try {
+      if (wasOpen) crawler.closeMatching(from)
+      renameCrawlFiles(from, to)
+      setCrawlName(to, basename(to, '.neocrawl'))
+      if (wasOpen) crawler.openFile(to)
+      return { path: to }
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : 'Could not rename crawl')
+    }
+  })
+  ipcMain.handle('neocrawl:delete-crawl', (_event, filePath: string) => {
+    const path = resolveLibraryPath(crawlsDir(), filePath)
+    const cleared = crawler.isOpenPath(path)
+    if (cleared) crawler.clear()
+    try {
+      deleteCrawlFiles(path)
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : 'Could not delete crawl')
+    }
+    return { cleared }
+  })
+  ipcMain.handle('neocrawl:reveal-crawl', (_event, filePath: string) => {
+    shell.showItemInFolder(resolveLibraryPath(crawlsDir(), filePath))
   })
   ipcMain.handle('neocrawl:get-settings', (): Settings => {
     try {

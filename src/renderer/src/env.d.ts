@@ -3,6 +3,7 @@ declare const __BUILD_ID__: string
 
 import type {
   CrawlConfig,
+  CrawlLibrary,
   CrawlProgress,
   CrawlResult,
   CrawlRow,
@@ -24,6 +25,11 @@ declare global {
       exportCsv(rows: CrawlRow[], columns: string[]): Promise<string | null>
       saveCrawl(): Promise<string | null>
       openCrawl(): Promise<CrawlSnapshot | null>
+      listCrawls(): Promise<CrawlLibrary>
+      openCrawlPath(path: string): Promise<CrawlSnapshot>
+      renameCrawl(path: string, name: string): Promise<{ path: string }>
+      deleteCrawl(path: string): Promise<{ cleared: boolean }>
+      revealCrawl(path: string): Promise<void>
       getSettings(): Promise<Settings>
       setSettings(s: Settings): Promise<void>
       onRows(cb: (rows: CrawlRow[]) => void): () => void

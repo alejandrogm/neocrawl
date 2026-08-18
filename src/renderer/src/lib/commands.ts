@@ -1,6 +1,7 @@
 import { buildDupIndex } from './duplicates'
 import { TABS, viewRows } from './tabs'
 import { toCrawlConfig, useStore } from '../store'
+import type { CrawlSnapshot } from '../types'
 
 let exporting = false
 let saving = false
@@ -12,10 +13,11 @@ function showError(err: unknown, fallback: string): void {
 }
 
 export async function startCrawl(): Promise<void> {
-  const { url, status, settings, setError, resetCrawl, setStatus } = useStore.getState()
+  const { url, status, settings, setError, resetCrawl, setStatus, setView } = useStore.getState()
   if (status === 'running' || status === 'paused' || !url.trim()) return
   setError(null)
   resetCrawl()
+  setView('reports')
   setStatus('running')
   try {
     await window.neocrawl.start(toCrawlConfig(url.trim(), settings))
@@ -98,6 +100,21 @@ export async function exportCurrentView(): Promise<void> {
   }
 }
 
+function applySnapshot(snap: CrawlSnapshot): void {
+  const { setRows, setUrl, setStatus, setProgress, setSelectedUrl, setView } = useStore.getState()
+  setSelectedUrl(null)
+  setRows(snap.rows)
+  setUrl(snap.config.startUrl)
+  setStatus(snap.rows.length ? 'done' : 'idle')
+  setProgress({
+    crawled: snap.rows.length,
+    queued: 0,
+    total: snap.rows.length,
+    rate: 0
+  })
+  setView('reports')
+}
+
 export async function saveCrawl(): Promise<void> {
   if (saving) return
   saving = true
@@ -114,26 +131,33 @@ export async function saveCrawl(): Promise<void> {
 export async function openCrawl(): Promise<void> {
   if (opening) return
   opening = true
-  const { setError, setRows, setUrl, setStatus, setProgress, setSelectedUrl } = useStore.getState()
-  setError(null)
+  useStore.getState().setError(null)
   try {
     const snap = await window.neocrawl.openCrawl()
     if (!snap) return
-    setSelectedUrl(null)
-    setRows(snap.rows)
-    setUrl(snap.config.startUrl)
-    setStatus(snap.rows.length ? 'done' : 'idle')
-    setProgress({
-      crawled: snap.rows.length,
-      queued: 0,
-      total: snap.rows.length,
-      rate: 0
-    })
+    applySnapshot(snap)
   } catch (err) {
     showError(err, 'Could not open crawl')
   } finally {
     opening = false
   }
+}
+
+export async function openCrawlPath(path: string): Promise<void> {
+  if (opening) return
+  opening = true
+  useStore.getState().setError(null)
+  try {
+    applySnapshot(await window.neocrawl.openCrawlPath(path))
+  } catch (err) {
+    showError(err, 'Could not open crawl')
+  } finally {
+    opening = false
+  }
+}
+
+export function openLibrary(): void {
+  useStore.getState().setView('library')
 }
 
 export function handleMenuCommand(command: string): void {
@@ -144,6 +168,7 @@ export function handleMenuCommand(command: string): void {
   else if (command === 'settings') openSettings()
   else if (command === 'save') void saveCrawl()
   else if (command === 'open') void openCrawl()
+  else if (command === 'library') openLibrary()
 }
 
 export function handleShortcut(e: KeyboardEvent): void {

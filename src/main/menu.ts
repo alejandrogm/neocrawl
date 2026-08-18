@@ -1,6 +1,14 @@
 import { Menu, app, type MenuItemConstructorOptions } from 'electron'
 
-export type MenuCommand = 'start' | 'stop' | 'focus-search' | 'export' | 'settings' | 'save' | 'open'
+export type MenuCommand =
+  | 'start'
+  | 'stop'
+  | 'focus-search'
+  | 'export'
+  | 'settings'
+  | 'save'
+  | 'open'
+  | 'library'
 
 export function createAppMenu(send: (command: MenuCommand) => void): Menu {
   const isMac = process.platform === 'darwin'
@@ -39,6 +47,7 @@ export function createAppMenu(send: (command: MenuCommand) => void): Menu {
     submenu: [
       { label: 'Open Crawl…', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
       { label: 'Save Crawl…', accelerator: 'CmdOrCtrl+S', click: () => send('save') },
+      { label: 'Crawl Library', click: () => send('library') },
       { type: 'separator' },
       { label: 'Export CSV', accelerator: 'CmdOrCtrl+E', click: () => send('export') },
       ...fileExtra

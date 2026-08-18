@@ -96,6 +96,20 @@ export interface CrawlSnapshot {
   config: CrawlConfig
 }
 
+export interface CrawlLibraryEntry {
+  path: string
+  name: string
+  host: string
+  startedAt: number
+  urlCount: number
+  size: number
+}
+
+export interface CrawlLibrary {
+  crawls: CrawlLibraryEntry[]
+  currentPath: string | null
+}
+
 export type TabId =
   | 'internal'
   | 'external'

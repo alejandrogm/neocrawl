@@ -12,6 +12,11 @@ const api = {
     ipcRenderer.invoke('neocrawl:export-csv', rows, columns),
   saveCrawl: () => ipcRenderer.invoke('neocrawl:save-crawl'),
   openCrawl: () => ipcRenderer.invoke('neocrawl:open-crawl'),
+  listCrawls: () => ipcRenderer.invoke('neocrawl:list-crawls'),
+  openCrawlPath: (path: string) => ipcRenderer.invoke('neocrawl:open-crawl-path', path),
+  renameCrawl: (path: string, name: string) => ipcRenderer.invoke('neocrawl:rename-crawl', path, name),
+  deleteCrawl: (path: string) => ipcRenderer.invoke('neocrawl:delete-crawl', path),
+  revealCrawl: (path: string) => ipcRenderer.invoke('neocrawl:reveal-crawl', path),
   getSettings: () => ipcRenderer.invoke('neocrawl:get-settings'),
   setSettings: (s: unknown) => ipcRenderer.invoke('neocrawl:set-settings', s),
   onRows: (cb: (rows: unknown) => void) => {

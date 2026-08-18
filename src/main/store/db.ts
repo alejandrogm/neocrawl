@@ -1,7 +1,18 @@
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import {
+  closeSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  renameSync,
+  statSync,
+  unlinkSync
+} from 'node:fs'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { CrawlConfig, CrawlRow, CrawlSnapshot, Link } from '../crawler/types'
+import type { CrawlConfig, CrawlLibraryEntry, CrawlRow, CrawlSnapshot, Link } from '../crawler/types'
 
 // node:sqlite is still experimental. Every call lives in this file so an
 // Electron major that shifts the API is a one-file change.
@@ -341,6 +352,7 @@ export function createCrawlDb(
   store.setMeta('config', JSON.stringify(init.config))
   store.setMeta('startedAt', String(init.startedAt))
   store.setMeta('urlCount', '0')
+  store.setMeta('name', basename(path).slice(0, -'.neocrawl'.length))
   return store
 }
 
@@ -366,4 +378,117 @@ export function openCrawlDb(path: string): CrawlDb {
     throw new Error('Could not open crawl: the JSON format is no longer supported')
   }
   return new CrawlDb(path, openDatabase(path))
+}
+
+function sidecarPaths(path: string): string[] {
+  return [path, `${path}-wal`, `${path}-shm`]
+}
+
+function diskSize(path: string): number {
+  let n = 0
+  for (const p of sidecarPaths(path)) {
+    if (existsSync(p)) n += statSync(p).size
+  }
+  return n
+}
+
+function hostFromUrl(url: string): string {
+  try {
+    return new URL(url).hostname || ''
+  } catch {
+    return ''
+  }
+}
+
+function stemName(path: string): string {
+  return basename(path).slice(0, -'.neocrawl'.length)
+}
+
+// Library listing opens each file read-only and reads `meta` only. Loading
+// `rows` here would defeat the point of the library — a 50k crawl would hitch
+// just to show its name and URL count.
+function readLibraryMeta(path: string): { name: string; startUrl: string; startedAt: number; urlCount: number } {
+  const db = new DatabaseSync(path, { readOnly: true })
+  try {
+    const rows = db.prepare('SELECT key, value FROM meta').all() as { key: string; value: string }[]
+    const meta = new Map(rows.map((r) => [r.key, r.value ?? '']))
+    return {
+      name: meta.get('name') || stemName(path),
+      startUrl: meta.get('startUrl') ?? '',
+      startedAt: Number(meta.get('startedAt')) || 0,
+      urlCount: Number(meta.get('urlCount')) || 0
+    }
+  } finally {
+    db.close()
+  }
+}
+
+export function resolveLibraryPath(crawlsDir: string, filePath: string): string {
+  const root = resolve(crawlsDir)
+  const resolved = resolve(filePath)
+  if (!resolved.startsWith(root + sep) || !resolved.endsWith('.neocrawl')) {
+    throw new Error('Not a library crawl')
+  }
+  return resolved
+}
+
+export function listCrawls(crawlsDir: string): CrawlLibraryEntry[] {
+  if (!existsSync(crawlsDir)) return []
+  const entries: CrawlLibraryEntry[] = []
+  for (const file of readdirSync(crawlsDir)) {
+    if (!file.endsWith('.neocrawl')) continue
+    const path = resolve(crawlsDir, file)
+    try {
+      const size = diskSize(path)
+      if (!isSqliteFile(path)) {
+        entries.push({ path, name: stemName(path), host: '', startedAt: 0, urlCount: 0, size })
+        continue
+      }
+      const meta = readLibraryMeta(path)
+      entries.push({
+        path,
+        name: meta.name,
+        host: hostFromUrl(meta.startUrl),
+        startedAt: meta.startedAt,
+        urlCount: meta.urlCount,
+        size
+      })
+    } catch {
+      entries.push({ path, name: stemName(path), host: '', startedAt: 0, urlCount: 0, size: 0 })
+    }
+  }
+  entries.sort((a, b) => b.startedAt - a.startedAt || a.name.localeCompare(b.name))
+  return entries
+}
+
+export function deleteCrawlFiles(path: string): void {
+  for (const p of sidecarPaths(path)) {
+    if (existsSync(p)) unlinkSync(p)
+  }
+}
+
+export function renameCrawlFiles(from: string, to: string): void {
+  if (from === to) return
+  if (existsSync(to)) throw new Error('A crawl with that name already exists')
+  for (const suffix of ['', '-wal', '-shm'] as const) {
+    const src = `${from}${suffix}`
+    if (existsSync(src)) renameSync(src, `${to}${suffix}`)
+  }
+}
+
+export function crawlDestPath(crawlsDir: string, name: string): string {
+  const base = basename(name.trim()).replace(/\.neocrawl$/i, '')
+  if (!base || base === '.' || base === '..' || /[/\\]/.test(base)) {
+    throw new Error('Name is empty')
+  }
+  return join(crawlsDir, `${base}.neocrawl`)
+}
+
+export function setCrawlName(path: string, name: string): void {
+  const db = openDatabase(path)
+  try {
+    db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run('name', name)
+  } finally {
+    db.close()
+  }
 }

@@ -42,6 +42,7 @@ export function toCrawlConfig(startUrl: string, s: Settings): CrawlConfig {
 interface AppState {
   url: string
   status: 'idle' | 'running' | 'paused' | 'done'
+  view: 'reports' | 'library'
   rows: CrawlRow[]
   selectedUrl: string | null
   tab: TabId
@@ -54,6 +55,7 @@ interface AppState {
   settingsOpen: boolean
   error: string | null
   setUrl: (url: string) => void
+  setView: (view: AppState['view']) => void
   setTab: (tab: TabId) => void
   setFilter: (filter: FilterId) => void
   setSearch: (search: string) => void
@@ -72,6 +74,7 @@ interface AppState {
 export const useStore = create<AppState>((set) => ({
   url: '',
   status: 'idle',
+  view: 'reports',
   rows: [],
   selectedUrl: null,
   tab: 'internal',
@@ -84,7 +87,8 @@ export const useStore = create<AppState>((set) => ({
   settingsOpen: false,
   error: null,
   setUrl: (url) => set({ url }),
-  setTab: (tab) => set({ tab, filter: 'all' }),
+  setView: (view) => set({ view }),
+  setTab: (tab) => set({ tab, filter: 'all', view: 'reports' }),
   setFilter: (filter) => set({ filter }),
   setSearch: (search) => set({ search }),
   setSelectedUrl: (selectedUrl) => set({ selectedUrl }),

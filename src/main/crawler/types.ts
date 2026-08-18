@@ -1,5 +1,7 @@
 export type {
   CrawlConfig,
+  CrawlLibrary,
+  CrawlLibraryEntry,
   CrawlProgress,
   CrawlResult,
   CrawlRow,

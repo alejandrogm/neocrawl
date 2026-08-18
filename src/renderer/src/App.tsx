@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { CrawlStats } from './components/CrawlStats'
 import { DetailDock } from './components/DetailDock'
 import { Grid } from './components/Grid'
+import { Library } from './components/Library'
 import { SettingsModal } from './components/SettingsModal'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
@@ -16,6 +17,7 @@ export function App() {
   const setSettings = useStore((s) => s.setSettings)
   const error = useStore((s) => s.error)
   const setError = useStore((s) => s.setError)
+  const view = useStore((s) => s.view)
 
   useEffect(() => {
     void window.neocrawl
@@ -68,8 +70,14 @@ export function App() {
       <div className="body">
         <Sidebar />
         <main className="content">
-          <Grid />
-          <DetailDock />
+          {view === 'library' ? (
+            <Library />
+          ) : (
+            <>
+              <Grid />
+              <DetailDock />
+            </>
+          )}
         </main>
       </div>
       <SettingsModal />

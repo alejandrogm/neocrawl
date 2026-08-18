@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { createCrawlDb, newCrawlPath, openCrawlDb, type CrawlDb } from '../store/db'
 import { extractHtml, decodeBody, isHtmlContentType, type DiscoveredLink } from './extract'
 import { fetchUrl } from './fetcher'
@@ -170,6 +171,21 @@ export class Crawler {
 
   getDbPath(): string | null {
     return this.store?.path ?? null
+  }
+
+  isBusy(): boolean {
+    return !this.stopped
+  }
+
+  closeMatching(path: string): boolean {
+    if (!this.store) return false
+    if (resolve(this.store.path) !== resolve(path)) return false
+    this.closeStore()
+    return true
+  }
+
+  isOpenPath(path: string): boolean {
+    return this.store != null && resolve(this.store.path) === resolve(path)
   }
 
   copyTo(dest: string): void {
