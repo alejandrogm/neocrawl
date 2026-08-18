@@ -22,7 +22,7 @@ await esbuild.build({
   packages: 'external'
 })
 
-const { Crawler } = await import(pathToFileURL(outfile).href)
+const { Crawler, HostGate } = await import(pathToFileURL(outfile).href)
 
 const config = {
   startUrl,
@@ -42,7 +42,7 @@ const config = {
 }
 
 const crawlsDir = await mkdtemp(join(tmpdir(), 'neocrawl-smoke-'))
-const crawler = new Crawler()
+const crawler = new Crawler(new HostGate())
 let batches = 0
 
 let result
@@ -112,7 +112,7 @@ try {
   } else {
     const live = stableRows(rows)
     crawler.clear()
-    const reader = new Crawler()
+    const reader = new Crawler(new HostGate())
     const snap = reader.openFile(dbPath)
     if (snap.rows.length !== rows.length) {
       console.error(`FAIL: db row count ${snap.rows.length} !== crawled ${rows.length}`)

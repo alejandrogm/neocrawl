@@ -4,7 +4,7 @@ import { basename, join, resolve } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
 import { toCsv } from '../renderer/src/lib/csv'
-import { Crawler } from './crawler'
+import { Crawler, HostGate, type CrawlHooks } from './crawler'
 import { createAppMenu, type MenuCommand } from './menu'
 import { parseSettings } from './snapshot'
 import {
@@ -47,7 +47,10 @@ const store = new Store<{ settings: Settings }>({
 })
 
 let mainWindow: BrowserWindow | null = null
-const crawler = new Crawler()
+const pool = new Map<string, Crawler>()
+// One chain per host for the whole app. A gate on each Crawler would let two
+// tabs honour Crawl-delay independently and hit the host twice as fast.
+const gate = new HostGate()
 
 function send(
   channel: 'neocrawl:rows' | 'neocrawl:progress' | 'neocrawl:done' | 'neocrawl:error',
@@ -117,25 +120,71 @@ function crawlsDir(): string {
   return join(app.getPath('userData'), 'crawls')
 }
 
+function asCrawlId(crawlId: unknown): string {
+  if (typeof crawlId !== 'string' || !crawlId) throw new Error('Missing crawl id')
+  return crawlId
+}
+
+function crawlerFor(crawlId: string): Crawler {
+  let crawler = pool.get(crawlId)
+  if (!crawler) {
+    crawler = new Crawler(gate)
+    pool.set(crawlId, crawler)
+  }
+  return crawler
+}
+
+function existingCrawler(crawlId: string): Crawler | undefined {
+  return pool.get(crawlId)
+}
+
+function findOpen(path: string): { crawlId: string; crawler: Crawler } | undefined {
+  const resolved = resolve(path)
+  for (const [crawlId, crawler] of pool) {
+    if (crawler.isOpenPath(resolved)) return { crawlId, crawler }
+  }
+  return undefined
+}
+
+function hooksFor(crawlId: string): CrawlHooks {
+  return {
+    onRows: (rows) => send('neocrawl:rows', { crawlId, rows }),
+    onProgress: (p) => send('neocrawl:progress', { crawlId, ...p }),
+    onDone: (r) => send('neocrawl:done', { crawlId, ...r }),
+    onError: (message) => send('neocrawl:error', { crawlId, message })
+  }
+}
+
+function openCrawls(): { crawlId: string; path: string }[] {
+  const open: { crawlId: string; path: string }[] = []
+  for (const [crawlId, crawler] of pool) {
+    const path = crawler.getDbPath()
+    if (path) open.push({ crawlId, path: resolve(path) })
+  }
+  return open
+}
+
 function setupIPC(): void {
-  ipcMain.handle('neocrawl:start', (_event, config: CrawlConfig) => {
-    crawler.start(
-      config,
-      {
-        onRows: (rows) => send('neocrawl:rows', rows),
-        onProgress: (p) => send('neocrawl:progress', p),
-        onDone: (r) => send('neocrawl:done', r),
-        onError: (message) => send('neocrawl:error', message)
-      },
-      crawlsDir()
-    )
+  ipcMain.handle('neocrawl:start', (_event, crawlId: unknown, config: CrawlConfig) => {
+    const id = asCrawlId(crawlId)
+    crawlerFor(id).start(config, hooksFor(id), crawlsDir())
   })
-  ipcMain.handle('neocrawl:pause', () => crawler.pause())
-  ipcMain.handle('neocrawl:resume', () => crawler.resume())
-  ipcMain.handle('neocrawl:stop', () => crawler.stop())
-  ipcMain.handle('neocrawl:clear', () => crawler.clear())
-  ipcMain.handle('neocrawl:get-rows', () => crawler.getRows())
-  ipcMain.handle('neocrawl:get-links', (_event, url: string) => crawler.getLinks(url))
+  ipcMain.handle('neocrawl:pause', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.pause())
+  ipcMain.handle('neocrawl:resume', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.resume())
+  ipcMain.handle('neocrawl:stop', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.stop())
+  ipcMain.handle('neocrawl:clear', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.clear())
+  ipcMain.handle('neocrawl:close', (_event, crawlId: unknown) => {
+    const id = asCrawlId(crawlId)
+    const crawler = pool.get(id)
+    if (!crawler) return
+    // Stop and drop the instance; the .neocrawl file stays in the library.
+    crawler.clear()
+    pool.delete(id)
+  })
+  ipcMain.handle('neocrawl:get-rows', (_event, crawlId: unknown) => existingCrawler(asCrawlId(crawlId))?.getRows() ?? [])
+  ipcMain.handle('neocrawl:get-links', (_event, crawlId: unknown, url: string) =>
+    existingCrawler(asCrawlId(crawlId))?.getLinks(url) ?? { inlinks: [], outlinks: [] }
+  )
   // Save dialog + write live in main: the renderer has no fs, and a
   // renderer-triggered <a download> wouldn't be a native dialog.
   ipcMain.handle(
@@ -156,10 +205,11 @@ function setupIPC(): void {
       return filePath
     }
   )
-  ipcMain.handle('neocrawl:save-crawl', async (): Promise<string | null> => {
+  ipcMain.handle('neocrawl:save-crawl', async (_event, crawlId: unknown): Promise<string | null> => {
     if (!mainWindow) return null
-    const source = crawler.getDbPath()
-    if (!source) throw new Error('Nothing to save — crawl a site first')
+    const crawler = existingCrawler(asCrawlId(crawlId))
+    const source = crawler?.getDbPath()
+    if (!crawler || !source) throw new Error('Nothing to save — crawl a site first')
     const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
       title: 'Save Crawl',
       defaultPath: basename(source),
@@ -173,8 +223,9 @@ function setupIPC(): void {
     }
     return filePath
   })
-  ipcMain.handle('neocrawl:open-crawl', async () => {
+  ipcMain.handle('neocrawl:open-crawl', async (_event, crawlId: unknown) => {
     if (!mainWindow) return null
+    const id = asCrawlId(crawlId)
     const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
       title: 'Open Crawl',
       properties: ['openFile'],
@@ -182,21 +233,26 @@ function setupIPC(): void {
     })
     if (canceled || !filePaths[0]) return null
     try {
-      return crawler.openFile(filePaths[0])
+      const hit = findOpen(filePaths[0])
+      if (hit && hit.crawlId !== id) throw new Error('That crawl is already open')
+      return crawlerFor(id).openFile(filePaths[0])
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Could not open crawl')
     }
   })
   ipcMain.handle('neocrawl:list-crawls', (): CrawlLibrary => {
-    const current = crawler.getDbPath()
     return {
       crawls: listCrawls(crawlsDir()),
-      currentPath: current ? resolve(current) : null
+      open: openCrawls()
     }
   })
-  ipcMain.handle('neocrawl:open-crawl-path', (_event, filePath: string) => {
+  ipcMain.handle('neocrawl:open-crawl-path', (_event, crawlId: unknown, filePath: string) => {
+    const id = asCrawlId(crawlId)
     try {
-      return crawler.openFile(resolveLibraryPath(crawlsDir(), filePath))
+      const path = resolveLibraryPath(crawlsDir(), filePath)
+      const hit = findOpen(path)
+      if (hit && hit.crawlId !== id) throw new Error('That crawl is already open')
+      return crawlerFor(id).openFile(path)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Could not open crawl')
     }
@@ -206,15 +262,15 @@ function setupIPC(): void {
     const from = resolveLibraryPath(dir, filePath)
     const to = resolveLibraryPath(dir, crawlDestPath(dir, name))
     if (from === to) return { path: from }
-    const wasOpen = crawler.isOpenPath(from)
-    if (wasOpen && crawler.isBusy()) {
+    const hit = findOpen(from)
+    if (hit?.crawler.isBusy()) {
       throw new Error('Stop the crawl before renaming')
     }
     try {
-      if (wasOpen) crawler.closeMatching(from)
+      if (hit) hit.crawler.closeMatching(from)
       renameCrawlFiles(from, to)
       setCrawlName(to, basename(to, '.neocrawl'))
-      if (wasOpen) crawler.openFile(to)
+      if (hit) hit.crawler.openFile(to)
       return { path: to }
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Could not rename crawl')
@@ -222,14 +278,17 @@ function setupIPC(): void {
   })
   ipcMain.handle('neocrawl:delete-crawl', (_event, filePath: string) => {
     const path = resolveLibraryPath(crawlsDir(), filePath)
-    const cleared = crawler.isOpenPath(path)
-    if (cleared) crawler.clear()
+    const hit = findOpen(path)
+    if (hit) {
+      hit.crawler.clear()
+      pool.delete(hit.crawlId)
+    }
     try {
       deleteCrawlFiles(path)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Could not delete crawl')
     }
-    return { cleared }
+    return { cleared: Boolean(hit) }
   })
   ipcMain.handle('neocrawl:reveal-crawl', (_event, filePath: string) => {
     shell.showItemInFolder(resolveLibraryPath(crawlsDir(), filePath))

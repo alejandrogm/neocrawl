@@ -20,6 +20,7 @@ export function App() {
   const view = useStore((s) => s.view)
 
   useEffect(() => {
+    const crawlId = useStore.getState().crawlId
     void window.neocrawl
       .getSettings()
       .then((s) => {
@@ -29,17 +30,29 @@ export function App() {
         setError(err instanceof Error ? err.message : 'Could not load settings')
       })
     void window.neocrawl
-      .getRows()
+      .getRows(crawlId)
       .then((rows) => {
         if (rows.length) mergeRows(rows)
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'Could not load crawl rows')
       })
-    const offRows = window.neocrawl.onRows(mergeRows)
-    const offProgress = window.neocrawl.onProgress(setProgress)
-    const offDone = window.neocrawl.onDone(() => setStatus('done'))
-    const offError = window.neocrawl.onError(setError)
+    const offRows = window.neocrawl.onRows((payload) => {
+      if (payload.crawlId !== useStore.getState().crawlId) return
+      mergeRows(payload.rows)
+    })
+    const offProgress = window.neocrawl.onProgress((p) => {
+      if (p.crawlId !== useStore.getState().crawlId) return
+      setProgress(p)
+    })
+    const offDone = window.neocrawl.onDone((r) => {
+      if (r.crawlId !== useStore.getState().crawlId) return
+      setStatus('done')
+    })
+    const offError = window.neocrawl.onError((payload) => {
+      if (payload.crawlId !== useStore.getState().crawlId) return
+      setError(payload.message)
+    })
     const offMenu = window.neocrawl.onMenu(handleMenuCommand)
     const offTheme = watchSystemTheme()
     const onKey = (e: KeyboardEvent): void => handleShortcut(e)

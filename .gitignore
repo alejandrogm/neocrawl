@@ -4,3 +4,4 @@ out
 .DS_Store
 *.log
 scripts/.smoke-crawler.mjs
+scripts/.smoke-multicrawl.mjs

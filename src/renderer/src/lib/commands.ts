@@ -13,14 +13,14 @@ function showError(err: unknown, fallback: string): void {
 }
 
 export async function startCrawl(): Promise<void> {
-  const { url, status, settings, setError, resetCrawl, setStatus, setView } = useStore.getState()
+  const { crawlId, url, status, settings, setError, resetCrawl, setStatus, setView } = useStore.getState()
   if (status === 'running' || status === 'paused' || !url.trim()) return
   setError(null)
   resetCrawl()
   setView('reports')
   setStatus('running')
   try {
-    await window.neocrawl.start(toCrawlConfig(url.trim(), settings))
+    await window.neocrawl.start(crawlId, toCrawlConfig(url.trim(), settings))
   } catch (err) {
     setStatus('idle')
     showError(err, 'Could not start crawl')
@@ -29,7 +29,7 @@ export async function startCrawl(): Promise<void> {
 
 export async function pauseCrawl(): Promise<void> {
   try {
-    await window.neocrawl.pause()
+    await window.neocrawl.pause(useStore.getState().crawlId)
     useStore.getState().setStatus('paused')
   } catch (err) {
     showError(err, 'Could not pause crawl')
@@ -38,7 +38,7 @@ export async function pauseCrawl(): Promise<void> {
 
 export async function resumeCrawl(): Promise<void> {
   try {
-    await window.neocrawl.resume()
+    await window.neocrawl.resume(useStore.getState().crawlId)
     useStore.getState().setStatus('running')
   } catch (err) {
     showError(err, 'Could not resume crawl')
@@ -46,10 +46,10 @@ export async function resumeCrawl(): Promise<void> {
 }
 
 export async function stopCrawl(): Promise<void> {
-  const { status } = useStore.getState()
+  const { crawlId, status } = useStore.getState()
   if (status !== 'running' && status !== 'paused') return
   try {
-    await window.neocrawl.stop()
+    await window.neocrawl.stop(crawlId)
   } catch (err) {
     showError(err, 'Could not stop crawl')
   }
@@ -57,7 +57,7 @@ export async function stopCrawl(): Promise<void> {
 
 export async function clearCrawl(): Promise<void> {
   try {
-    await window.neocrawl.clear()
+    await window.neocrawl.clear(useStore.getState().crawlId)
     const { resetCrawl, setStatus } = useStore.getState()
     resetCrawl()
     setStatus('idle')
@@ -120,7 +120,7 @@ export async function saveCrawl(): Promise<void> {
   saving = true
   useStore.getState().setError(null)
   try {
-    await window.neocrawl.saveCrawl()
+    await window.neocrawl.saveCrawl(useStore.getState().crawlId)
   } catch (err) {
     showError(err, 'Could not save crawl')
   } finally {
@@ -133,7 +133,7 @@ export async function openCrawl(): Promise<void> {
   opening = true
   useStore.getState().setError(null)
   try {
-    const snap = await window.neocrawl.openCrawl()
+    const snap = await window.neocrawl.openCrawl(useStore.getState().crawlId)
     if (!snap) return
     applySnapshot(snap)
   } catch (err) {
@@ -148,7 +148,7 @@ export async function openCrawlPath(path: string): Promise<void> {
   opening = true
   useStore.getState().setError(null)
   try {
-    applySnapshot(await window.neocrawl.openCrawlPath(path))
+    applySnapshot(await window.neocrawl.openCrawlPath(useStore.getState().crawlId, path))
   } catch (err) {
     showError(err, 'Could not open crawl')
   } finally {

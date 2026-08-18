@@ -22,8 +22,12 @@ function sleep(ms: number): Promise<void> {
  * When Crawl-delay is set, requests to that host are serialised and spaced.
  * Delay 0 leaves the worker pool free to hit the host in parallel — otherwise
  * a 5-wide pool would ignore the directive.
+ *
+ * Lives on the crawl pool, not on a Crawler: two tabs on the same host must
+ * share one chain, or each would honour Crawl-delay: 2 independently and hit
+ * twice as fast as the host asked.
  */
-class HostGate {
+export class HostGate {
   private chain = new Map<string, Promise<void>>()
 
   async run<T>(host: string, delaySec: number, fn: () => Promise<T>): Promise<T> {
@@ -113,7 +117,8 @@ export class Crawler {
   private pendingLinks: Link[] = []
   private store: CrawlDb | null = null
   private timer: ReturnType<typeof setInterval> | null = null
-  private gate = new HostGate()
+
+  constructor(private readonly gate: HostGate) {}
 
   start(config: CrawlConfig, hooks: CrawlHooks, crawlsDir: string): void {
     const startUrl = ensureStartUrl(config.startUrl)
@@ -228,7 +233,6 @@ export class Crawler {
     this.pendingRows = []
     this.pendingLinks = []
     this.inFlight = 0
-    this.gate = new HostGate()
     this.config = null
     this.hooks = null
     this.startUrl = ''

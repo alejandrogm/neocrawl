@@ -20,6 +20,9 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const ZERO_PROGRESS: CrawlProgress = { crawled: 0, queued: 0, total: 0, rate: 0 }
 
+// Stable so a hot-reloaded renderer reattaches to the same main-process Crawler.
+const DEFAULT_CRAWL_ID = 'default'
+
 export function toCrawlConfig(startUrl: string, s: Settings): CrawlConfig {
   return {
     startUrl,
@@ -40,6 +43,7 @@ export function toCrawlConfig(startUrl: string, s: Settings): CrawlConfig {
 }
 
 interface AppState {
+  crawlId: string
   url: string
   status: 'idle' | 'running' | 'paused' | 'done'
   view: 'reports' | 'library'
@@ -72,6 +76,7 @@ interface AppState {
 }
 
 export const useStore = create<AppState>((set) => ({
+  crawlId: DEFAULT_CRAWL_ID,
   url: '',
   status: 'idle',
   view: 'reports',

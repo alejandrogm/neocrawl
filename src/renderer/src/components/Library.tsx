@@ -25,7 +25,7 @@ export function Library() {
   const setUrl = useStore((s) => s.setUrl)
 
   const [crawls, setCrawls] = useState<CrawlLibraryEntry[] | null>(null)
-  const [currentPath, setCurrentPath] = useState<string | null>(null)
+  const [openPaths, setOpenPaths] = useState<Set<string>>(() => new Set())
   const [renaming, setRenaming] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [pendingDelete, setPendingDelete] = useState<CrawlLibraryEntry | null>(null)
@@ -36,7 +36,7 @@ export function Library() {
     try {
       const lib = await window.neocrawl.listCrawls()
       setCrawls(lib.crawls)
-      setCurrentPath(lib.currentPath)
+      setOpenPaths(new Set(lib.open.map((o) => o.path)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not list crawls')
       setCrawls([])
@@ -128,7 +128,7 @@ export function Library() {
               <span />
             </div>
             {crawls.map((entry) => {
-              const open = entry.path === currentPath
+              const open = openPaths.has(entry.path)
               const isRenaming = renaming === entry.path
               return (
                 <div

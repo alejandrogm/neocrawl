@@ -107,7 +107,7 @@ export interface CrawlLibraryEntry {
 
 export interface CrawlLibrary {
   crawls: CrawlLibraryEntry[]
-  currentPath: string | null
+  open: { crawlId: string; path: string }[]
 }
 
 export type TabId =

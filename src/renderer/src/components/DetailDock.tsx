@@ -126,7 +126,7 @@ export function DetailDock() {
     setLinksLoading(true)
     setLinksError(null)
     void window.neocrawl
-      .getLinks(selectedUrl)
+      .getLinks(useStore.getState().crawlId, selectedUrl)
       .then((next) => {
         if (cancelled) return
         setLinks(next)
