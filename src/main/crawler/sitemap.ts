@@ -19,8 +19,10 @@ function locTexts($: ReturnType<typeof load>, selector: string): string[] {
 export function parseSitemapXml(xml: string): ParsedSitemap {
   try {
     const $ = load(xml, { xmlMode: true })
-    if ($('urlset').length) return { kind: 'urlset', locs: locTexts($, 'urlset loc') }
-    if ($('sitemapindex').length) return { kind: 'sitemapindex', locs: locTexts($, 'sitemapindex loc') }
+    if ($('urlset').length) return { kind: 'urlset', locs: locTexts($, 'urlset url > loc') }
+    if ($('sitemapindex').length) {
+      return { kind: 'sitemapindex', locs: locTexts($, 'sitemapindex sitemap > loc') }
+    }
     return { kind: 'none', locs: [] }
   } catch {
     return { kind: 'none', locs: [] }

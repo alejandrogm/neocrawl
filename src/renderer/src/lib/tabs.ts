@@ -74,6 +74,10 @@ function robotsFlags(row: CrawlRow): { noindex: boolean; nofollow: boolean } {
   }
 }
 
+function blockedByRobots(row: CrawlRow): boolean {
+  return row.status === 'Blocked by robots.txt' || row.indexabilityStatus === 'Blocked by robots.txt'
+}
+
 function sameUrl(a: string, b: string): boolean {
   if (!a || !b) return false
   if (a === b) return true
@@ -217,7 +221,7 @@ export const TABS: Record<TabId, TabDef> = {
       {
         id: 'no-response',
         label: 'No Response',
-        pred: (row) => row.statusCode === 0 && row.status !== 'Blocked by robots.txt'
+        pred: (row) => row.statusCode === 0 && !blockedByRobots(row)
       },
       {
         id: 'success',
@@ -242,8 +246,7 @@ export const TABS: Record<TabId, TabDef> = {
       {
         id: 'blocked-robots',
         label: 'Blocked by robots.txt',
-        pred: (row) =>
-          row.status === 'Blocked by robots.txt' || row.indexabilityStatus === 'Blocked by robots.txt'
+        pred: blockedByRobots
       }
     ]
   },
@@ -380,10 +383,11 @@ export const TABS: Record<TabId, TabDef> = {
     id: 'directives',
     label: 'Directives',
     primaryText: 'title',
-    pred: (row) => row.internal && kindOf(row) === 'html',
+    pred: (row) => row.internal && (kindOf(row) === 'html' || blockedByRobots(row)),
     columns: [
       COL.address,
       COL.foundOrder,
+      COL.status,
       COL.metaRobots,
       COL.xRobotsTag,
       COL.indexability,
@@ -392,11 +396,12 @@ export const TABS: Record<TabId, TabDef> = {
     ],
     filters: [
       ALL,
-      { id: 'index', label: 'Index', pred: (row) => !robotsFlags(row).noindex },
-      { id: 'noindex', label: 'Noindex', pred: (row) => robotsFlags(row).noindex },
-      { id: 'follow', label: 'Follow', pred: (row) => !robotsFlags(row).nofollow },
-      { id: 'nofollow', label: 'Nofollow', pred: (row) => robotsFlags(row).nofollow },
-      { id: 'nofollow-links', label: 'Nofollow Links', pred: (row) => row.hasNofollowLinks }
+      { id: 'index', label: 'Index', pred: (row) => !blockedByRobots(row) && !robotsFlags(row).noindex },
+      { id: 'noindex', label: 'Noindex', pred: (row) => !blockedByRobots(row) && robotsFlags(row).noindex },
+      { id: 'follow', label: 'Follow', pred: (row) => !blockedByRobots(row) && !robotsFlags(row).nofollow },
+      { id: 'nofollow', label: 'Nofollow', pred: (row) => !blockedByRobots(row) && robotsFlags(row).nofollow },
+      { id: 'nofollow-links', label: 'Nofollow Links', pred: (row) => row.hasNofollowLinks },
+      { id: 'blocked-robots', label: 'Blocked by robots.txt', pred: blockedByRobots }
     ]
   },
   sitemaps: {

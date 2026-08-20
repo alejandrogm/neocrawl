@@ -1,6 +1,6 @@
 {
   "name": "neocrawl",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A desktop SEO crawler \u2014 Screaming Frog, rebuilt",
   "main": "./out/main/index.js",
   "author": {
@@ -11,7 +11,8 @@
     "appId": "app.neocrawl",
     "productName": "neocrawl",
     "mac": {
-      "icon": "resources/icon/icon.icns"
+      "icon": "resources/icon/icon.icns",
+      "identity": null
     },
     "win": {
       "icon": "resources/icon/dock.png"
@@ -22,6 +23,7 @@
     "start": "electron-vite preview",
     "build": "electron-vite build",
     "build:mac": "npm run build && electron-builder --mac",
+    "build:mac:intel": "npm run build && electron-builder --mac --x64",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",

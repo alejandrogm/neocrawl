@@ -57,12 +57,27 @@ const SELF_INDEX = `<?xml version="1.0" encoding="UTF-8"?>
   <sitemap><loc>https://example.com/sitemap.xml</loc></sitemap>
 </sitemapindex>`
 
+const IMAGE_URLSET = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://example.com/page</loc>
+    <image:image><image:loc>https://example.com/pic.jpg</image:loc></image:image>
+  </url>
+</urlset>`
+
 try {
   const urlset = parseSitemapXml(URLSET)
   assert(urlset.kind === 'urlset', `urlset kind, got ${urlset.kind}`)
   assert(
     urlset.locs.join(',') === 'https://example.com/a,https://example.com/b',
     `urlset locs, got ${urlset.locs.join(',')}`
+  )
+
+  const withImages = parseSitemapXml(IMAGE_URLSET)
+  assert(
+    withImages.locs.join(',') === 'https://example.com/page',
+    `image:loc must not be treated as a page, got ${withImages.locs.join(',')}`
   )
 
   const empty = parseSitemapXml('')

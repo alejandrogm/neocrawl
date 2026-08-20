@@ -41,8 +41,9 @@ error banner, selected row, active report tab, filter, search, sort. Column widt
 global — they're a display preference, not crawl state.
 
 Closing a tab stops that crawl and disposes its `Crawler`; the database file stays on
-disk, so the crawl reappears in the library. Opening a crawl from the library opens a
-**new tab**, or focuses the existing one if that file is already open.
+disk, so the crawl reappears in the library. Opening a crawl from the library focuses
+the existing tab if that file is already open. If the window has a single tab that is
+not running or paused, the crawl opens there; otherwise it opens in a new tab.
 
 CSS: the report tabs already own `.tabs` / `.tab`. The crawl strip is `.crawl-tabs` /
 `.crawl-tab`, styled as a browser-style strip in den's idiom.

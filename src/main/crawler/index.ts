@@ -396,12 +396,20 @@ export class Crawler {
         this.hooks?.onError(`Custom sitemap URL is invalid (${custom}). Continuing without sitemaps.`)
         return
       }
-      seeds = [abs]
+      if (inScope(abs, this.startUrl, config.crawlSubdomains)) {
+        seeds = [abs]
+      } else {
+        // Settings persist across sites. A leftover sitemap from the last
+        // crawl would otherwise seed this one with the wrong host's URLs.
+        this.hooks?.onError(
+          `Custom sitemap is on another host (${abs}). Using this site's sitemap instead.`
+        )
+        seeds = await this.sitemapSeedsFromRobots(origin, robots, gen)
+      }
     } else {
-      const declared = await robots.getSitemaps(this.startUrl)
-      if (gen !== this.gen) return
-      seeds = declared.length > 0 ? declared : [`${origin}/sitemap.xml`]
+      seeds = await this.sitemapSeedsFromRobots(origin, robots, gen)
     }
+    if (gen !== this.gen || seeds.length === 0) return
     const locs = await collectSitemapUrls({
       seeds,
       fetchXml: async (url) => {
@@ -412,6 +420,7 @@ export class Crawler {
             timeout: config.timeout,
             method: 'GET'
           })
+          if (gen !== this.gen) return null
           this.recordSitemapDoc(url, res)
           if (res.statusCode === 0 || res.statusCode >= 500) {
             const reason = res.statusText || (res.statusCode ? String(res.statusCode) : 'Network Error')
@@ -422,6 +431,7 @@ export class Crawler {
           return res.body.toString('utf8')
         } catch (err) {
           const reason = err instanceof Error ? err.message : 'Network Error'
+          if (gen !== this.gen) return null
           this.recordSitemapDoc(url, {
             statusCode: 0,
             statusText: reason,
@@ -446,6 +456,16 @@ export class Crawler {
       this.sitemapUrls.add(to)
       this.frontier.enqueue(to, 0, this.startUrl, config.maxUrls, config.maxDepth)
     }
+  }
+
+  private async sitemapSeedsFromRobots(
+    origin: string,
+    robots: RobotsCache,
+    gen: number
+  ): Promise<string[]> {
+    const declared = await robots.getSitemaps(this.startUrl)
+    if (gen !== this.gen) return []
+    return declared.length > 0 ? declared : [`${origin}/sitemap.xml`]
   }
 
   private recordSitemapDoc(url: string, res: FetchResult): void {

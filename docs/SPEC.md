@@ -105,7 +105,7 @@ with a live count.
 | **H2** | All · Missing · Duplicate · Over 70 Characters · Multiple |
 | **Images** | All · Over 100 KB · Missing Alt Text · Alt Text Over 100 Characters |
 | **Canonicals** | All · Contains Canonical · Self Referencing · Canonicalised · Missing |
-| **Directives** | All · Index · Noindex · Follow · Nofollow · Nofollow Links |
+| **Directives** | All · Index · Noindex · Follow · Nofollow · Nofollow Links · Blocked by robots.txt |
 | **Depth** *(chart-free list)* | grouped by crawl depth |
 
 Duplicate detection: exact string match, computed on demand over the current row set

@@ -240,17 +240,26 @@ export async function openCrawlPath(path: string): Promise<void> {
   }
   if (opening) return
   opening = true
-  const id = useStore.getState().addTab()
+  const { order, crawls, addTab } = useStore.getState()
+  const onlyId = order.length === 1 ? order[0] : undefined
+  const only = onlyId ? crawls[onlyId] : undefined
+  // One idle tab (the startup library) should become the crawl, not sit
+  // empty next to a newly minted tab.
+  const reuse =
+    Boolean(onlyId) && only != null && only.status !== 'running' && only.status !== 'paused'
+  const id = reuse && onlyId ? onlyId : addTab()
   useStore.getState().setError(null, id)
   try {
     applySnapshot(id, await window.neocrawl.openCrawlPath(id, path), path)
   } catch (err) {
-    try {
-      await window.neocrawl.close(id)
-    } catch {
-      // Slice is going away regardless.
+    if (!reuse) {
+      try {
+        await window.neocrawl.close(id)
+      } catch {
+        // Slice is going away regardless.
+      }
+      useStore.getState().closeTab(id)
     }
-    useStore.getState().closeTab(id)
     showError(err, 'Could not open crawl')
   } finally {
     opening = false

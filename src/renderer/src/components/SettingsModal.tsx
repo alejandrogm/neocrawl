@@ -270,7 +270,9 @@ export function SettingsModal() {
                   disabled={!draft.crawlSitemaps}
                   onChange={(e) => patch({ customSitemap: e.target.value })}
                 />
-                <div className="fhint">Leave empty to use robots.txt Sitemap: or /sitemap.xml</div>
+                <div className="fhint">
+                  Must be on this site. Leave empty to use robots.txt Sitemap: or /sitemap.xml
+                </div>
               </div>
               <ToggleRow
                 label="Crawl sitemap only"
